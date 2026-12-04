@@ -1,10 +1,16 @@
 (function () {
   let active;
+  let rememberedVolume = 80;
   function timeLabel(milliseconds) {
     const seconds = Math.floor(Math.max(0, milliseconds) / 1000);
     const minutes = Math.floor(seconds / 60);
     const label = String(minutes % 60).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0');
     return minutes >= 60 ? Math.floor(minutes / 60) + ':' + label : label;
+  }
+
+  function sliderFill(control) {
+    const maximum = Number(control.max);
+    control.style.setProperty('--fill', (maximum > 0 ? 100 * Number(control.value) / maximum : 0) + '%');
   }
 
   function present(info) {
@@ -14,6 +20,7 @@
     const dialog = node('dialog', 'desktop-player');
     dialog.id = 'player-panel';
     dialog.setAttribute('aria-labelledby', 'desktop-player-title');
+    const shell = node('div', 'desktop-player-shell');
     const canvas = node('canvas', 'desktop-video');
     canvas.setAttribute('aria-label', 'Imagem do vídeo');
     canvas.tabIndex = 0;
@@ -22,7 +29,8 @@
     const title = node('h2', '', info.title);
     title.id = 'desktop-player-title';
     const header = node('header', 'desktop-player-head');
-    const back = button('‹ Voltar', 'secondary', () => dialog.close());
+    const back = button('Voltar', 'secondary', () => dialog.close());
+    back.dataset.icon = 'previous';
     header.append(back, title);
 
     const message = node('p', 'desktop-player-message', 'Carregando o vídeo…');
@@ -48,60 +56,103 @@
     timeRow.append(elapsed, timelineTrack, duration);
 
     const settings = node('details', 'desktop-player-settings');
-    settings.append(node('summary', 'button secondary', 'Áudio e legendas'));
+    const settingsToggle = node('summary', 'button secondary', 'Áudio e legendas');
+    settingsToggle.dataset.icon = 'settings';
+    settings.append(settingsToggle);
     const settingsBody = node('div', 'desktop-track-settings');
-    function trackControl(label, action) {
-      const wrap = node('label', '');
+    const trackTabs = node('div', 'desktop-track-tabs');
+    trackTabs.setAttribute('role', 'group');
+    trackTabs.setAttribute('aria-label', 'Configurações de reprodução');
+    const audioPanel = node('div', 'desktop-track-panel');
+    const subtitlePanel = node('div', 'desktop-track-panel');
+    const audioTab = button('Áudio', 'secondary', () => selectTrackPanel(false));
+    const subtitleTab = button('Legendas', 'secondary', () => selectTrackPanel(true));
+    function selectTrackPanel(showSubtitles) {
+      audioPanel.hidden = showSubtitles;
+      subtitlePanel.hidden = !showSubtitles;
+      audioTab.setAttribute('aria-pressed', String(!showSubtitles));
+      subtitleTab.setAttribute('aria-pressed', String(showSubtitles));
+    }
+    trackTabs.append(audioTab, subtitleTab);
+    settingsBody.append(trackTabs, audioPanel, subtitlePanel);
+    selectTrackPanel(false);
+    function trackControl(panel, label, action) {
+      const wrap = node('label');
       const select = node('select');
+      select.setAttribute('aria-label', label);
       wrap.append(node('span', '', label), select);
       select.onchange = () => run(action, select.value);
-      settingsBody.append(wrap);
+      panel.append(wrap);
       return select;
     }
-    const audio = trackControl('Faixa de áudio', 'player-audio');
-    const subtitle = trackControl('Faixa de legenda', 'player-subtitle');
+    const audio = trackControl(audioPanel, 'Faixa de áudio', 'player-audio');
+    const subtitle = trackControl(subtitlePanel, 'Faixa de legenda', 'player-subtitle');
     const delay = node('input');
     delay.type = 'number';
     delay.min = '-600';
     delay.max = '600';
     delay.step = '.1';
+    delay.setAttribute('aria-label', 'Ajuste da legenda em segundos');
     delay.value = String(info.delay || 0);
     const delayLabel = node('label');
-    delayLabel.append(node('span', '', 'Ajuste de legenda em segundos'), delay);
-    settingsBody.append(delayLabel, button('Aplicar ajuste', 'secondary', () => run('player-delay', delay.value)),
-      button('Adicionar legenda', 'secondary', () => run('player-add-subtitle')));
+    delayLabel.append(node('span', '', 'Ajuste em segundos'), delay);
+    const subtitleTools = node('div', 'desktop-subtitle-tools');
+    subtitleTools.append(delayLabel, button('Aplicar', 'secondary', () => {
+      if (delay.reportValidity()) run('player-delay', delay.value);
+    }));
+    subtitlePanel.append(subtitleTools, button('Carregar arquivo de legenda', 'secondary', () => run('player-add-subtitle')));
     settings.append(settingsBody);
 
     const transport = node('div', 'desktop-transport');
     const rewind = button('−10 s', 'secondary', () => seek(-10000));
     const play = button('Pausar', 'primary', () => run('player-toggle'));
     const forward = button('+10 s', 'secondary', () => seek(10000));
+    rewind.setAttribute('aria-label', 'Voltar 10 segundos');
+    forward.setAttribute('aria-label', 'Avançar 10 segundos');
+    const centerPlay = button('Continuar', 'primary desktop-center-play', () => run('player-toggle'));
+    centerPlay.hidden = true;
+    centerPlay.dataset.icon = 'play';
+    screen.append(centerPlay);
+    const playback = node('div', 'desktop-playback-buttons');
+    playback.append(rewind, play, forward);
     const volume = node('input');
     volume.type = 'range';
     volume.min = '0';
     volume.max = '100';
     volume.value = String(info.volume);
     volume.setAttribute('aria-label', 'Volume');
+    volume.oninput = () => sliderFill(volume);
     volume.onchange = () => run('player-volume', volume.value);
-    const volumeLabel = node('label', 'desktop-volume');
-    volumeLabel.append(node('span', '', 'Volume'), volume);
+    if (info.volume > 0) rememberedVolume = info.volume;
+    const mute = button('Silenciar', 'secondary desktop-icon-button', toggleMute);
+    mute.dataset.icon = 'volume';
+    const volumeLabel = node('div', 'desktop-volume');
+    volumeLabel.append(mute, volume);
     const next = button('Próximo episódio', 'secondary', () => playNext());
     next.hidden = true;
     const full = button('Tela cheia', 'secondary', async () => {
       try {
-        if (document.fullscreenElement === dialog) await document.exitFullscreen();
-        else await dialog.requestFullscreen();
+        if (document.fullscreenElement === shell) await document.exitFullscreen();
+        else await shell.requestFullscreen();
       } catch { showMessage('A tela cheia não pôde ser ativada.'); }
     });
-    transport.append(rewind, play, forward, settings, next, volumeLabel, full);
+    full.classList.add('desktop-icon-button');
+    full.dataset.icon = 'expand';
+    const actions = node('div', 'desktop-player-actions');
+    actions.append(next, settings, full);
+    transport.append(volumeLabel, playback, actions);
 
     const upNext = node('div', 'desktop-up-next');
     const nextText = node('p');
-    upNext.append(nextText, button('Cancelar', 'secondary', () => cancelNext()));
+    const nextActions = node('div', 'desktop-next-actions');
+    const countdown = node('p', 'desktop-next-countdown');
+    nextActions.append(button('Assistir agora', 'primary', () => playNext()), button('Cancelar', 'secondary', () => cancelNext()));
+    upNext.append(countdown, nextText, nextActions);
     upNext.hidden = true;
     screen.append(upNext);
     footer.append(message, timeRow, transport);
-    dialog.append(header, screen, footer);
+    shell.append(header, screen, footer);
+    dialog.append(shell);
     document.body.append(dialog);
 
     const session = info.session;
@@ -112,6 +163,10 @@
     active = { dialog, session, reveal, toggle: () => run('player-toggle') };
 
     function showMessage(text) { message.textContent = text; }
+    function toggleMute() {
+      if (info.volume > 0) rememberedVolume = info.volume;
+      run('player-volume', String(info.volume > 0 ? 0 : rememberedVolume));
+    }
     function cancelNext() {
       cancelledNext = true;
       clearInterval(nextTimer);
@@ -146,17 +201,28 @@
 
     function update(data) {
       if (stopped || data.session !== session) return;
-      const oldState = info.state;
+      const oldState = info.state, oldVolume = info.volume;
       info = data;
       const playing = data.state === 3, ended = data.state === 6;
       play.textContent = playing ? 'Pausar' : ended ? 'Rever' : 'Continuar';
+      play.title = play.textContent;
+      play.dataset.icon = playing ? 'pause' : 'play';
       play.disabled = ![3, 4, 6].includes(data.state);
+      if ((playing || !hasPicture) && document.activeElement === centerPlay) canvas.focus({ preventScroll: true });
+      centerPlay.hidden = !hasPicture || ![4, 6].includes(data.state);
+      centerPlay.textContent = ended ? 'Rever' : 'Continuar';
+      if (oldVolume !== data.volume) volume.value = String(data.volume);
+      if (data.volume > 0) rememberedVolume = data.volume;
+      sliderFill(volume);
+      mute.dataset.icon = data.volume ? 'volume' : 'muted';
+      mute.textContent = mute.title = data.volume ? 'Silenciar' : 'Restaurar volume';
       next.hidden = !data.nextId;
       elapsed.textContent = timeLabel(scrubbing ? Number(timeline.value) : data.position);
       duration.textContent = timeLabel(data.duration);
       timeline.max = String(Math.max(1, data.duration));
       timeline.disabled = !data.duration;
       if (!scrubbing) timeline.value = String(data.position);
+      updateTimeline();
       if (oldState !== data.state || message.textContent === 'Carregando o vídeo…') {
         if (data.state === 7) showMessage('O Cinevo não conseguiu reproduzir este vídeo.');
         else if (ended) showMessage('Reprodução concluída');
@@ -173,7 +239,8 @@
         upNext.hidden = false;
         const tick = () => {
           const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-          nextText.textContent = (data.nextTitle || 'Próximo episódio') + ' em ' + left + ' s';
+          countdown.textContent = 'Próximo episódio em ' + left + ' s';
+          nextText.textContent = data.nextTitle || 'Próximo episódio';
           if (left === 0) playNext();
         };
         tick();
@@ -208,7 +275,15 @@
     function seek(offset) {
       if (info.duration) run('player-seek', String(Math.round(Math.max(0, Math.min(info.duration, info.position + offset)))));
     }
-    timeline.oninput = () => { scrubbing = true; elapsed.textContent = timeLabel(Number(timeline.value)); };
+    function updateTimeline() {
+      sliderFill(timeline);
+      timeline.setAttribute('aria-valuetext', timeLabel(Number(timeline.value)) + ' de ' + timeLabel(info.duration));
+    }
+    timeline.oninput = () => {
+      scrubbing = true;
+      elapsed.textContent = timeLabel(Number(timeline.value));
+      updateTimeline();
+    };
     timeline.onchange = () => { scrubbing = false; run('player-seek', timeline.value); };
     settings.ontoggle = () => {
       if (settings.open) update(info);
@@ -221,6 +296,7 @@
       if (previewUrl) URL.revokeObjectURL(previewUrl);
       previewUrl = null;
       previewImage.removeAttribute('src');
+      delete preview.dataset.position;
       preview.hidden = true;
     }
     timeline.onpointermove = event => {
@@ -228,8 +304,12 @@
       const rect = timeline.getBoundingClientRect();
       const fraction = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
       const position = Math.floor(fraction * info.duration / 10000) * 10000;
-      if (!preview.hidden && preview.dataset.position === String(position)) return;
+      if (preview.dataset.position === String(position)) {
+        preview.style.left = Math.max(82, Math.min(rect.width - 82, fraction * rect.width)) + 'px';
+        return;
+      }
       clearPreview();
+      preview.dataset.position = position;
       previewTimer = setTimeout(async () => {
         const controller = previewRequest = new AbortController();
         try {
@@ -239,17 +319,16 @@
           previewUrl = URL.createObjectURL(image);
           previewImage.src = previewUrl;
           previewTime.textContent = timeLabel(position);
-          preview.dataset.position = position;
           preview.style.left = Math.max(82, Math.min(rect.width - 82, fraction * rect.width)) + 'px';
           preview.hidden = false;
-        } catch {}
+        } catch { if (!controller.signal.aborted) delete preview.dataset.position; }
       }, 180);
     };
     timeline.onpointerleave = clearPreview;
 
     function reveal() {
       const wasHidden = dialog.classList.contains('controls-hidden');
-      dialog.classList.remove('controls-hidden');
+      if (wasHidden) dialog.classList.remove('controls-hidden');
       clearTimeout(hideTimer);
       if (info.state === 3) hideTimer = setTimeout(() => {
         if (!settings.open && !footer.matches(':hover, :focus-within') && !header.matches(':hover, :focus-within'))
@@ -257,14 +336,19 @@
       }, 3200);
       return wasHidden;
     }
-    function fullscreenChanged() { full.textContent = document.fullscreenElement === dialog ? 'Sair da tela cheia' : 'Tela cheia'; }
+    function fullscreenChanged() {
+      const expanded = document.fullscreenElement === shell;
+      full.textContent = full.title = expanded ? 'Sair da tela cheia' : 'Tela cheia';
+      full.dataset.icon = expanded ? 'collapse' : 'expand';
+      reveal();
+    }
     dialog.addEventListener('pointermove', reveal);
     dialog.addEventListener('focusin', reveal);
     screen.onclick = event => { if (event.target === canvas || event.target === screen) run('player-toggle'); };
     dialog.addEventListener('cancel', event => {
       event.preventDefault();
-      if (settings.open) settings.open = false;
-      else if (document.fullscreenElement === dialog) document.exitFullscreen().catch(() => {});
+      if (settings.open) { settings.open = false; settingsToggle.focus({ preventScroll: true }); }
+      else if (document.fullscreenElement === shell) document.exitFullscreen().catch(() => {});
       else dialog.close();
     });
     dialog.addEventListener('keydown', event => {
@@ -273,6 +357,7 @@
       if (event.code === 'Space') { event.preventDefault(); run('player-toggle'); }
       if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); seek(event.key === 'ArrowLeft' ? -10000 : 10000); }
       if (event.key.toLowerCase() === 'f') full.click();
+      if (event.key.toLowerCase() === 'm') toggleMute();
     });
     document.addEventListener('fullscreenchange', fullscreenChanged);
     dialog.addEventListener('close', () => {
@@ -288,6 +373,7 @@
       transferAction('player-stop', session).then(() => refresh(false, true)).catch(() => {});
     }, { once: true });
     dialog.showModal();
+    fullscreenChanged();
     canvas.focus({ preventScroll: true });
     update(info);
     canvas.addEventListener('webglcontextlost', event => {
@@ -306,7 +392,7 @@
       draw(pixels, frame);
       if (!hasPicture) {
         hasPicture = true;
-        if (info.state === 3) showMessage('');
+        update(info);
         reveal();
       }
     }, video.signal).catch(error => { if (!stopped) showMessage(error.message); });

@@ -1,3 +1,3 @@
-- Minha biblioteca ganhou Buscar capas faltantes. A janela mostra o andamento, as capas recuperadas e os títulos sem resultado. A busca pode ser cancelada.
-- Assistir abre o player dentro da interface do Cinevo, com linha do tempo, prévias, tela cheia, volume e um painel separado de áudio e legendas.
-- O player integrado usa o LibVLC, salva o ponto de reprodução e mantém a seleção de faixas, o ajuste de legenda e o próximo episódio. A imagem no player integrado vai até 1080p.
+- O player integrado ganhou uma barra flutuante com reprodução no centro, linha do tempo mais clara e botão central para retomar o vídeo pausado.
+- O volume tem um botão de silenciar e restaurar. O painel de configurações separa áudio de legendas e se ajusta a janelas menores.
+- A tela cheia foi corrigida para manter os controles do Cinevo. O aviso de próximo episódio tem ações para assistir agora ou cancelar.
