@@ -19,6 +19,9 @@ public partial class MainWindow
         internal long LastContact = Environment.TickCount64;
         internal long LastSave = Environment.TickCount64;
         internal long LastPosition = -1;
+        internal long? SavePausedAt;
+        internal int NextEpisodeRevision = -1;
+        internal string? NextEpisodeId, NextEpisodeTitle;
     }
 
     private DesktopPlayback? desktopPlayback;
@@ -75,7 +78,13 @@ public partial class MainWindow
     private object PlaybackInfo(DesktopPlayback session)
     {
         var engine = session.Engine;
-        var next = ImportedTitle.NextEpisode(session.Movie, library.Movies);
+        if (session.NextEpisodeRevision != webRevision)
+        {
+            var next = ImportedTitle.NextEpisode(session.Movie, library.Movies);
+            session.NextEpisodeId = next == null ? null : WebId(next);
+            session.NextEpisodeTitle = next?.Title;
+            session.NextEpisodeRevision = webRevision;
+        }
         return new
         {
             session = session.Id,
@@ -89,8 +98,8 @@ public partial class MainWindow
             audioTrack = engine.CurrentAudioTrack,
             subtitleTrack = engine.CurrentSubtitleTrack,
             delay = session.Movie.SubtitleDelayMilliseconds / 1000d,
-            nextId = next == null ? null : WebId(next),
-            nextTitle = next?.Title,
+            nextId = session.NextEpisodeId,
+            nextTitle = session.NextEpisodeTitle,
             previews = session.Movie.HasLocalFile
         };
     }
@@ -125,8 +134,12 @@ public partial class MainWindow
                 }
             }
 
-            if (engine.State == 6 && !session.MarkedComplete ||
-                engine.State == 3 && Environment.TickCount64 - session.LastSave >= 12000)
+            var state = engine.State;
+            var now = Environment.TickCount64;
+            var savePause = state == 4 && session.SavePausedAt is long due && now >= due;
+            if (savePause) session.SavePausedAt = null;
+            if (state == 6 && !session.MarkedComplete || savePause ||
+                state == 3 && now - session.LastSave >= 12000)
                 SaveDesktopProgress(session);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -192,6 +205,9 @@ public partial class MainWindow
         {
             case "player-status": break;
             case "player-stop": await StopDesktopPlaybackAsync(); return null;
+            case "player-set-paused" when bool.TryParse(command.Address, out var paused):
+                SetDesktopPaused(session, paused);
+                break;
             case "player-toggle":
                 if (engine.State == 6)
                 {
@@ -203,9 +219,7 @@ public partial class MainWindow
                 }
                 else if (engine.State is 3 or 4)
                 {
-                    var pause = engine.State == 3;
-                    if (pause) SaveDesktopProgress(session);
-                    engine.Pause(pause);
+                    SetDesktopPaused(session, engine.State == 3);
                 }
                 break;
             case "player-seek" when long.TryParse(command.Address, out var position) && engine.Length > 0:
@@ -246,6 +260,14 @@ public partial class MainWindow
         if (desktopPlayback != session) throw new InvalidDataException("A sessão do vídeo foi encerrada.");
         session.LastContact = Environment.TickCount64;
         return PlaybackInfo(session);
+    }
+
+    private static void SetDesktopPaused(DesktopPlayback session, bool paused)
+    {
+        if (session.Engine.State is not (3 or 4)) return;
+        session.Engine.Pause(paused);
+        // Persist a settled pause outside the control request. Closing still saves immediately.
+        session.SavePausedAt = paused ? Environment.TickCount64 + 1500 : null;
     }
 
     private async Task<bool> WriteDesktopFramesAsync(string id, Stream output, CancellationToken token)

@@ -1,3 +1,2 @@
-- O player integrado ganhou uma barra flutuante com reprodução no centro, linha do tempo mais clara e botão central para retomar o vídeo pausado.
-- O volume tem um botão de silenciar e restaurar. O painel de configurações separa áudio de legendas e se ajusta a janelas menores.
-- A tela cheia foi corrigida para manter os controles do Cinevo. O aviso de próximo episódio tem ações para assistir agora ou cancelar.
+- O botão de pausa e retomada responde ao clique e confirma a mudança assim que o player a aplica.
+- O progresso é salvo depois que a pausa é confirmada, para que a gravação da biblioteca não atrase o comando.

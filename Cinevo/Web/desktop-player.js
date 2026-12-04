@@ -159,7 +159,8 @@
     const video = new AbortController();
     let statusTimer, hideTimer, nextTimer, previewTimer, previewRequest, previewUrl;
     let scrubbing = false, pending = false, stopped = false, cancelledNext = false;
-    let hasPicture = false, sequence = 0;
+    let hasPicture = false, sequence = 0, polling = false;
+    let transportChange = null;
     active = { dialog, session, reveal, toggle: () => run('player-toggle') };
 
     function showMessage(text) { message.textContent = text; }
@@ -199,18 +200,27 @@
       if (values.some(track => track.id === selected)) select.value = String(selected);
     }
 
-    function update(data) {
-      if (stopped || data.session !== session) return;
-      const oldState = info.state, oldVolume = info.volume;
-      info = data;
-      const playing = data.state === 3, ended = data.state === 6;
+    function renderTransport(state) {
+      const playing = state === 3, ended = state === 6;
       play.textContent = playing ? 'Pausar' : ended ? 'Rever' : 'Continuar';
       play.title = play.textContent;
       play.dataset.icon = playing ? 'pause' : 'play';
-      play.disabled = ![3, 4, 6].includes(data.state);
-      if ((playing || !hasPicture) && document.activeElement === centerPlay) canvas.focus({ preventScroll: true });
-      centerPlay.hidden = !hasPicture || ![4, 6].includes(data.state);
+      play.disabled = ![3, 4, 6].includes(state);
+      const showCenterPlay = hasPicture && [4, 6].includes(state);
+      if (!showCenterPlay && document.activeElement === centerPlay) canvas.focus({ preventScroll: true });
+      centerPlay.hidden = !showCenterPlay;
       centerPlay.textContent = ended ? 'Rever' : 'Continuar';
+    }
+
+    function update(data) {
+      if (stopped || data.session !== session) return;
+      const oldState = info.state, oldVolume = info.volume;
+      const previousChange = transportChange;
+      info = data;
+      const playing = data.state === 3, ended = data.state === 6;
+      if (transportChange && (data.state === transportChange.target || [5, 6, 7].includes(data.state) ||
+        performance.now() >= transportChange.deadline)) transportChange = null;
+      renderTransport(transportChange?.target ?? data.state);
       if (oldVolume !== data.volume) volume.value = String(data.volume);
       if (data.volume > 0) rememberedVolume = data.volume;
       sliderFill(volume);
@@ -223,7 +233,9 @@
       timeline.disabled = !data.duration;
       if (!scrubbing) timeline.value = String(data.position);
       updateTimeline();
-      if (oldState !== data.state || message.textContent === 'Carregando o vídeo…') {
+      if (transportChange) {
+        showMessage(transportChange.target === 4 ? 'Pausando…' : 'Retomando…');
+      } else if (oldState !== data.state || previousChange || message.textContent === 'Carregando o vídeo…') {
         if (data.state === 7) showMessage('O Cinevo não conseguiu reproduzir este vídeo.');
         else if (ended) showMessage('Reprodução concluída');
         else if (data.state === 4) showMessage('Em pausa');
@@ -248,7 +260,13 @@
       }
     }
 
+    function scheduleStatus(delay = transportChange ? 80 : 650) {
+      clearTimeout(statusTimer);
+      if (!stopped && !polling) statusTimer = setTimeout(poll, delay);
+    }
+
     async function poll() {
+      polling = true;
       const version = sequence;
       try {
         const result = await transferAction('player-status', session);
@@ -256,7 +274,8 @@
       } catch (error) {
         if (!stopped) showMessage(error.message);
       } finally {
-        if (!stopped) statusTimer = setTimeout(poll, 650);
+        polling = false;
+        scheduleStatus();
       }
     }
 
@@ -264,12 +283,30 @@
       if (stopped || pending) return;
       pending = true;
       sequence++;
+      const toggling = action === 'player-toggle';
       try {
-        if (action === 'player-toggle' && info.state === 6) cancelledNext = false;
+        if (toggling && info.state === 6) cancelledNext = false;
+        if (toggling && [3, 4].includes(transportChange?.target ?? info.state)) {
+          const pause = (transportChange?.target ?? info.state) === 3;
+          transportChange = { target: pause ? 4 : 3, deadline: performance.now() + 2200 };
+          renderTransport(transportChange.target);
+          showMessage(pause ? 'Pausando…' : 'Retomando…');
+          action = 'player-set-paused';
+          value = String(pause);
+        }
         update(await transferAction(action, session, value));
         if (action === 'player-delay') showMessage('Ajuste de legenda salvo.');
-      } catch (error) { showMessage(error.message); }
-      finally { pending = false; reveal(); }
+      } catch (error) {
+        if (toggling) {
+          transportChange = null;
+          renderTransport(info.state);
+        }
+        showMessage(error.message);
+      } finally {
+        pending = false;
+        if (toggling) scheduleStatus(0);
+        reveal();
+      }
     }
 
     function seek(offset) {
