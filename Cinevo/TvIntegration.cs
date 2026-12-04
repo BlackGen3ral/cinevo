@@ -7,7 +7,7 @@ public partial class MainWindow
     {
         if(command.Name=="tv-stop"){tv?.Stop();tv=null;library.EnableTv=false;library.Save();return null;}
         if(command.Name=="tv-start"&&tv==null){
-            var server=new TvWeb((search,page,profile)=>Dispatcher.InvokeAsync(()=>WebCatalog("library",search,page,24,null,null,CheckViewer(string.IsNullOrEmpty(profile)?null:profile))).Task,ReadWebCoverAsync,
+            var server=new TvWeb((search,page,profile)=>Dispatcher.InvokeAsync(()=>WebCatalog("library",search,page,24,null,null,CheckViewer(string.IsNullOrEmpty(profile)?null:profile))).Task,id=>ReadWebCoverAsync(id,true),
                 id=>Dispatcher.InvokeAsync(()=>webMovies.TryGetValue(id,out var m)&&library.Movies.Contains(m)&&!m.ImportedOnly?(m.HasLocalFile?m.Path:RemoteFiles.IsPublicHttps(m.StreamUrl)?m.StreamUrl:null):null).Task,
                 (id,position,duration,favorite,profile)=>Dispatcher.InvokeAsync(()=>{
                     if(!webMovies.TryGetValue(id,out var m)||!library.Movies.Contains(m)||m.ImportedOnly)return;

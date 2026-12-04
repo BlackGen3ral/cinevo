@@ -12,7 +12,7 @@ public partial class MainWindow
     private readonly Dictionary<(string Title, string Year, string? Route), Task<TmdbDetails?>> tmdbCache = new();
     private int tmdbRevision;
 
-    private async Task<object> MovieDetailsAsync(Movie movie, bool refresh=false)
+    private static (string Title, string Year) MetadataTitle(Movie movie)
     {
         var title = movie.IsOnline && !movie.IsTmdbImport
             ? Regex.Split(movie.Title, @"\s+(?:\d{3,4}p|WEB[ .-]?DL|Blu[ .-]?Ray|Dual [ÁA]udio|Dublado(?: e Legendado)?|Legendado|Torrent)\b",
@@ -22,6 +22,12 @@ public partial class MainWindow
         if (yearTag.Success && yearTag.Index > 0) title = title[..yearTag.Index].TrimEnd(' ', '-', '–', '|');
         var year = movie.Year.Length == 4 ? movie.Year :
             yearTag.Groups[1].Value;
+        return (title, year);
+    }
+
+    private async Task<object> MovieDetailsAsync(Movie movie, bool refresh=false)
+    {
+        var (title, year) = MetadataTitle(movie);
         var kind = movie.IsOnline ? ImportedTitle.Describe(movie) : null;
         if (kind is { Type: "series", Series.Length: > 0 })
         {

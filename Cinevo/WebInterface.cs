@@ -136,6 +136,7 @@ public partial class MainWindow
         var profile=CheckViewer(viewer??library.ActiveViewer);
         var saved = library.Movies.Where(movie => !movie.ImportedOnly).ToList();
         var imports = library.Movies.Where(movie => movie.IsOnline).ToList();
+        var libraryImports = section == "library" && site == "imported";
         var importGroups = section == "imports" ? imports.Select(movie => (Movie: movie, Site: SourceSite(movie), Info: ImportedTitle.Describe(movie))).ToArray() : [];
         var collection = section switch
         {
@@ -147,19 +148,24 @@ public partial class MainWindow
                 .ThenByDescending(item => item.Movie.Added).Select(item => item.Movie),
             "favorites" => saved.Where(movie => movie.Favorite).OrderBy(movie => movie.Title, StringComparer.CurrentCultureIgnoreCase),
             "continue" => saved.Where(movie => !movie.Watched && movie.ResumeMilliseconds > 30000).OrderByDescending(movie => movie.Added),
+            "library" when libraryImports => imports.OrderByDescending(movie => movie.Added),
             _ => saved.OrderByDescending(movie => movie.Added)
         };
         if(section=="library"&&type is "movie" or "series")collection=collection.Where(m=>ImportedTitle.Describe(m).Type==type);
         var smart = SmartFilter.Parse(ref search);
         collection = smart.Apply(collection);
-        if(section!="imports")collection=collection.GroupBy(m=>ImportedTitle.Describe(m).Type=="series"?"series:"+SeriesCenter.Key(m):(object)m).Select(g=>g.First());
+        collection = collection.Where(movie => search.Length == 0 ||
+            $"{movie.Title} {movie.Year} {movie.Genre} {ImportedTitle.Describe(movie).Series}".Contains(search, StringComparison.CurrentCultureIgnoreCase));
+        if (section != "imports")
+            collection = collection.GroupBy(movie => ImportedTitle.Describe(movie).Type == "series"
+                ? "series:" + SeriesCenter.Key(movie) : (object)movie)
+                .Select(group => group.FirstOrDefault(movie => movie.Cover.Length > 0 || movie.PortalCoverUrl.Length > 0) ?? group.First());
         var offset = (page - 1) * limit;
-        var matches = collection.Where(movie => search.Length == 0 ||
-            $"{movie.Title} {movie.Year} {movie.Genre}".Contains(search, StringComparison.CurrentCultureIgnoreCase)).ToList();
+        var matches = collection.ToList();
         var feed=saved.Where(m=>!WatchJournal.Dropped(library,m,profile)).ToList();
         var returning = HomeFeed.Returning(feed,profile,library.ActiveViewer);
         var favorites = saved.Where(movie => Viewers.Get(movie,profile,library.ActiveViewer).Favorite).OrderByDescending(movie => movie.Added).Take(12);
-        var spotlight = page == 1 && section == "library" && search.Length == 0 && smart == new SmartFilter()
+        var spotlight = page == 1 && section == "library" && !libraryImports && string.IsNullOrEmpty(type) && search.Length == 0 && smart == new SmartFilter()
             ? returning.FirstOrDefault() ?? feed.OrderByDescending(movie => movie.Added).FirstOrDefault() : null;
         return new
         {
@@ -221,41 +227,130 @@ public partial class MainWindow
             trackingStatus=WatchJournal.Find(library,movie,profile)?.Status??(viewing.Watched?"completed":viewing.Resume>1000?"watching":""),historyId=WatchJournal.Find(library,movie,profile)?.Id, movie.IsOnline, movie.ImportedOnly, progress=movie.DurationMilliseconds>0?Math.Clamp(viewing.Resume*100d/movie.DurationMilliseconds,0,100):0, movie.Rating, playLabel=viewing.Resume>1000&&!viewing.Watched?"▶ Continuar":movie.PlayLabel, movie.Available, hasLocalFile=movie.HasLocalFile, canPlay=movie.HasLocalFile||RemoteFiles.IsPublicHttps(movie.StreamUrl),
             hasDownloadOptions = movie.PortalId.Length > 0,
             hasCover = movie.Cover.Length > 0 || movie.PortalCoverUrl.Length > 0,
+            canFindCover = library.AutoCovers,
             coverVersion = HashCode.Combine(movie.Cover, movie.PortalCoverUrl)
         };
     }
 
     private readonly SemaphoreSlim portalCoverSlots = new(6);
 
-    private async Task<byte[]?> ReadWebCoverAsync(string id)
-    {
-        var cover = await Dispatcher.InvokeAsync(() => webMovies.TryGetValue(id, out var movie) && library.Movies.Contains(movie)
-            ? (movie.Cover, movie.PortalId, movie.PortalCoverUrl) : ("", "", ""));
-        var local = await ReadCoverFileAsync(cover.Item1);
-        if (local != null || cover.Item3.Length == 0 || cover.Item2.Length != 64 || !cover.Item2.All(Uri.IsHexDigit)) return local;
+    private sealed record CoverRequest(string LocalPath, string PortalId, string Source, string Title, string Year, string? TmdbRoute, bool Series, bool Lookup);
 
-        var fingerprint = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(cover.Item3)));
-        var cache = Path.Combine(Library.DataDirectory, "covers", $"portal-{cover.Item2}-{fingerprint}.img");
-        await portalCoverSlots.WaitAsync(lifetime.Token);
+    private async Task<byte[]?> ReadWebCoverAsync(string id, bool lookup = false)
+    {
+        var cover = await Dispatcher.InvokeAsync(() =>
+        {
+            if (!webMovies.TryGetValue(id, out var movie) || !library.Movies.Contains(movie)) return null;
+            var kind = ImportedTitle.Describe(movie);
+            var (title, year) = MetadataTitle(movie);
+            return new CoverRequest(movie.Cover, movie.PortalId, movie.PortalCoverUrl,
+                kind.Type == "series" ? kind.Series : title, year,
+                TmdbClient.RouteFromUrl(movie.TmdbUrl) ?? TmdbClient.RouteFromUrl(movie.SourceUrl),
+                kind.Type == "series", lookup && library.AutoCovers);
+        });
+        if (cover == null) return null;
+        var local = await ReadCoverFileAsync(cover.LocalPath).ConfigureAwait(false);
+        if (local != null) return local;
+        var fallback = CoverCachePath(CoverService.Normalize(cover.Title) + "|" + cover.Year,
+            $"lookup:{cover.Series}:{cover.TmdbRoute}:{cover.Source}");
+        if (cover.Lookup && await ReadCoverFileAsync(fallback).ConfigureAwait(false) is { } previous)
+        {
+            PortalCoverCache.Touch(fallback);
+            return previous;
+        }
+
+        var image = await ReadImportedCoverAsync(cover).ConfigureAwait(false);
+        return image ?? (cover.Lookup ? await FindLibraryCoverAsync(cover, fallback).ConfigureAwait(false) : null);
+    }
+
+    private static string CoverCachePath(string identity, string source)
+    {
+        static string Hash(string value) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(value)));
+        return Path.Combine(Library.DataDirectory, "covers", $"portal-{(identity.Length == 64 && identity.All(Uri.IsHexDigit) ? identity : Hash(identity))}-{Hash(source)}.img");
+    }
+
+    private async Task<byte[]?> ReadImportedCoverAsync(CoverRequest cover)
+    {
+        var hasSource = RemoteFiles.IsPublicHttps(cover.Source);
+        var hasPortalId = cover.PortalId.Length == 64 && cover.PortalId.All(Uri.IsHexDigit);
+        if (!hasSource && !hasPortalId) return null;
+        var cache = CoverCachePath(hasPortalId ? cover.PortalId : cover.Source, cover.Source);
+        await portalCoverSlots.WaitAsync(lifetime.Token).ConfigureAwait(false);
         try
         {
-            var cached = await ReadCoverFileAsync(cache);
+            var cached = await ReadCoverFileAsync(cache).ConfigureAwait(false);
             if (cached != null)
             {
                 PortalCoverCache.Touch(cache);
                 return cached;
             }
-            var image = await PortalService.FetchSourceCoverAsync(cover.Item3, lifetime.Token);
-            if (image == null && PortalService.LoadConnection() is { } connection)
-                image = await PortalService.FetchCoverAsync(connection, cover.Item2, lifetime.Token);
-            if (image != null) await PortalCoverCache.StoreAsync(cache, image, lifetime.Token);
+            byte[]? image = null;
+            if (hasSource)
+            {
+                try { image = await PortalService.FetchSourceCoverAsync(cover.Source, lifetime.Token).ConfigureAwait(false); }
+                catch (Exception ex) when (!lifetime.IsCancellationRequested && IsCoverFailure(ex)) { }
+            }
+            if (image == null && hasPortalId && PortalService.LoadConnection() is { } connection)
+                image = await PortalService.FetchCoverAsync(connection, cover.PortalId, lifetime.Token).ConfigureAwait(false);
+            if (image != null) await PortalCoverCache.StoreAsync(cache, image, lifetime.Token).ConfigureAwait(false);
             return image;
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or OperationCanceledException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        catch (Exception ex) when (IsCoverFailure(ex))
         {
             return null;
         }
         finally { portalCoverSlots.Release(); }
+    }
+
+    private static bool IsCoverFailure(Exception ex) => ex is HttpRequestException or IOException or InvalidDataException
+        or OperationCanceledException or UnauthorizedAccessException or System.ComponentModel.Win32Exception
+        or System.Net.Sockets.SocketException or System.Text.Json.JsonException;
+
+    private readonly SemaphoreSlim libraryCoverSlots = new(2);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTime> missedLibraryCovers = new();
+
+    private async Task<byte[]?> FindLibraryCoverAsync(CoverRequest cover, string cache)
+    {
+        if (string.IsNullOrWhiteSpace(cover.Title)) return null;
+        await libraryCoverSlots.WaitAsync(lifetime.Token).ConfigureAwait(false);
+        try
+        {
+            if (await ReadCoverFileAsync(cache).ConfigureAwait(false) is { } cached) return cached;
+            if (missedLibraryCovers.TryGetValue(cache, out var tried) && DateTime.UtcNow - tried < TimeSpan.FromMinutes(15))
+                return null;
+            if (missedLibraryCovers.Count >= 512) missedLibraryCovers.Clear();
+            missedLibraryCovers[cache] = DateTime.UtcNow;
+
+            byte[]? image = null;
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(18));
+            try
+            {
+                var credential = TmdbClient.ReadCredential();
+                if (credential.Length > 0)
+                {
+                    using var client = new TmdbClient(credential);
+                    var details = cover.TmdbRoute is { } route
+                        ? await client.LookupLinkedAsync(route, timeout.Token, includeVideos: false).ConfigureAwait(false)
+                        : await client.LookupAsync(cover.Title, cover.Year, timeout.Token, includeVideos: false, seriesOnly: cover.Series).ConfigureAwait(false);
+                    if (details != null && TmdbClient.PosterUrl(details.Poster) is { } url)
+                        image = await PortalService.FetchSourceCoverAsync(url, timeout.Token).ConfigureAwait(false);
+                }
+            }
+            catch (Exception ex) when (!lifetime.IsCancellationRequested && IsCoverFailure(ex)) { }
+
+            if (image == null && !timeout.IsCancellationRequested)
+            {
+                var matches = await covers.SearchAsync(cover.Title, cover.Year, timeout.Token, series: cover.Series).ConfigureAwait(false);
+                if (matches.FirstOrDefault(match => match.Score >= 16) is { } match)
+                    image = await PortalService.FetchSourceCoverAsync(match.ImageUrl, timeout.Token).ConfigureAwait(false);
+            }
+            if (image != null)
+                await PortalCoverCache.StoreAsync(cache, image, lifetime.Token).ConfigureAwait(false);
+            return image;
+        }
+        catch (Exception ex) when (IsCoverFailure(ex)) { return null; }
+        finally { libraryCoverSlots.Release(); }
     }
 
     private async Task<byte[]?> ReadBackdropAsync(string id){var key=await Dispatcher.InvokeAsync(()=>webMovies.TryGetValue(id,out var m)&&library.Movies.Contains(m)?m.BackdropKey:"");return await BackdropArtwork.FetchAsync(key,lifetime.Token);}
@@ -414,6 +509,12 @@ public partial class MainWindow
             if (!await titlesReady.Task) throw new InvalidDataException("A importação foi salva no portal. Sincronize novamente para ver os títulos.");
             return null;
         }
+        if (command.Name == "link-local-video")
+        {
+            if (command.Id == null || !webMovies.TryGetValue(command.Id, out var selected) || !library.Movies.Contains(selected))
+                throw new InvalidDataException("O título não está mais disponível.");
+            return LinkLocalVideo(selected);
+        }
         await RunWebActionAsync(command);
         return null;
     }
@@ -480,6 +581,44 @@ public partial class MainWindow
         movie.ImportedOnly = false;
         library.Save();
         Status.Text = $"Adicionado à biblioteca · {movie.Title}";
+        Refresh();
+    }
+
+    private object? LinkLocalVideo(Movie movie)
+    {
+        string? path = null;
+        RunWebDialog(() =>
+        {
+            var picker = new OpenFileDialog
+            {
+                Title = "Escolher vídeo para " + movie.Title,
+                Filter = "Vídeos|" + string.Join(';', Scanner.Extensions.Select(extension => "*" + extension)),
+                CheckFileExists = true
+            };
+            if (picker.ShowDialog() == true) path = picker.FileName;
+        });
+        if (path == null) return null;
+        if (!library.Movies.Contains(movie) || !Scanner.Extensions.Contains(Path.GetExtension(path)))
+            throw new InvalidDataException("O título ou o formato do vídeo está indisponível.");
+        SaveLibraryVideo(movie, path, completedDownload: false);
+        return WebMovie(movie);
+    }
+
+    private void SaveLibraryVideo(Movie movie, string path, bool completedDownload)
+    {
+        var size = new FileInfo(path).Length;
+        var previous = (movie.Path, movie.Bytes, movie.ImportedOnly, movie.Available, movie.DownloadedAt);
+        movie.Path = path;
+        movie.Bytes = size;
+        movie.ImportedOnly = false;
+        movie.Available = true;
+        if (completedDownload) movie.DownloadedAt = DateTime.UtcNow;
+        try { library.Save(); }
+        catch
+        {
+            (movie.Path, movie.Bytes, movie.ImportedOnly, movie.Available, movie.DownloadedAt) = previous;
+            throw;
+        }
         Refresh();
     }
 

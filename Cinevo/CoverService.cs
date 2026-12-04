@@ -17,7 +17,7 @@ public sealed class CoverService : IDisposable
         http.DefaultRequestHeaders.UserAgent.ParseAdd("Cinevo/0.1.1 (https://github.com/BlackGen3ral/cinevo)");
     }
     public static string Normalize(string text) => Regex.Replace(new string(text.Normalize(NormalizationForm.FormD).Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark).ToArray()).ToLowerInvariant(), @"[^\p{L}\p{N}]+", " ").Trim();
-    public static double Score(string requested, string year, string title, string description, int index)
+    public static double Score(string requested, string year, string title, string description, int index, bool series = false)
     {
         var desired = Normalize(requested); var actual = Normalize(Regex.Replace(title, @"\([^)]*\)", ""));
         var words = desired.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -27,7 +27,7 @@ public sealed class CoverService : IDisposable
         var score = actual == desired || (desired.Length > 2 && alias.Contains(desired, StringComparison.Ordinal)) ? 12d : words.Length > 0 ? words.Count(w => actual.Split(' ').Contains(w)) * 8d / words.Length : 0;
         if (score < 5) return -100;
         score += Math.Max(0, 4 - index);
-        if (Regex.IsMatch(lead, @"\b(filme|film|movie)\b")) score += 5;
+        if (Regex.IsMatch(lead, series ? @"\b(serie|series|telenovela|minisserie|miniseries)\b" : @"\b(filme|film|movie)\b")) score += 5;
         else return -100;
         if (year.Length == 4)
         {
@@ -37,7 +37,7 @@ public sealed class CoverService : IDisposable
         }
         return score;
     }
-    public async Task<List<CoverCandidate>> SearchAsync(string title, string year, CancellationToken token, bool includeWithoutPoster = false)
+    public async Task<List<CoverCandidate>> SearchAsync(string title, string year, CancellationToken token, bool includeWithoutPoster = false, bool series = false)
     {
         var candidates = new List<CoverCandidate>();
         var searches = new List<(string Language, string Term)> { ("pt", title) };
@@ -68,7 +68,7 @@ public sealed class CoverService : IDisposable
                 if (!Uri.TryCreate(source, UriKind.Absolute, out var sourceUri) || sourceUri.Scheme != "https" || !sourceUri.Host.EndsWith(".wikipedia.org", StringComparison.OrdinalIgnoreCase)) continue;
                 var entity = page.TryGetProperty("pageprops", out var props) && props.TryGetProperty("wikibase_item", out var item) ? item.GetString() ?? "" : "";
                 candidates.Add(new(name, imageUrl, source, text,
-                    Score(includeWithoutPoster ? title : searchTitle, year, name, text, page.GetProperty("index").GetInt32()), entity));
+                    Score(includeWithoutPoster ? title : searchTitle, year, name, text, page.GetProperty("index").GetInt32(), series), entity));
             }
             if (candidates.Any(c => c.Score >= 16)) break;
         }

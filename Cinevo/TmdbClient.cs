@@ -71,24 +71,25 @@ internal sealed class TmdbClient : IDisposable
     public async Task<Person[]> PeopleAsync(string query,CancellationToken token){using var json=await GetAsync("search/person?language=pt-BR&include_adult=false&query="+Uri.EscapeDataString(query),token);return Items(json.RootElement,"results").Where(p=>Number(p,"id")>0).Take(20).Select(p=>new Person(Number(p,"id"),Text(p,"name"),string.Join(" · ",Items(p,"known_for").Select(c=>Text(c,"title").Length>0?Text(c,"title"):Text(c,"name"))))).ToArray();}
     public async Task<Credit[]> PersonCreditsAsync(int id,CancellationToken token){using var json=await GetAsync("person/"+id+"/combined_credits?language=pt-BR",token);return Items(json.RootElement,"cast").Where(c=>Text(c,"media_type") is "movie" or "tv").Select(c=>{var movie=Text(c,"media_type")=="movie";var date=Text(c,movie?"release_date":"first_air_date");return new Credit((movie?"movie/":"tv/")+Number(c,"id"),Text(c,movie?"title":"name"),date.Length>=4?date[..4]:"");}).ToArray();}
 
-    public async Task<TmdbDetails?> LookupAsync(string title, string year, CancellationToken token)
+    public async Task<TmdbDetails?> LookupAsync(string title, string year, CancellationToken token, bool includeVideos = true, bool? seriesOnly = null)
     {
         var season = Season.Match(title);
         if (season.Success) title = title[..season.Index].Trim();
         if (CoverService.Normalize(title).Length == 0) return null;
-        var result = await SearchTitleAsync(title, title, year, season, token);
+        var result = await SearchTitleAsync(title, title, year, season, token, includeVideos, seriesOnly);
         // Some catalogs add a franchise number before the subtitle (e.g. Fallout).
         // Retry only that precise variation; keep the full subtitle and year checks.
         var alternate = Regex.Replace(title, @"(?<=\p{L})\s+[1-9][0-9]?\s*(?=[–—:\-]\s*\p{L})", " ");
-        return result ?? (alternate != title ? await SearchTitleAsync(alternate, alternate, year, season, token) : null);
+        return result ?? (alternate != title ? await SearchTitleAsync(alternate, alternate, year, season, token, includeVideos, seriesOnly) : null);
     }
 
-    private async Task<TmdbDetails?> SearchTitleAsync(string query, string title, string year, Match season, CancellationToken token)
+    private async Task<TmdbDetails?> SearchTitleAsync(string query, string title, string year, Match season, CancellationToken token, bool includeVideos, bool? seriesOnly)
     {
         using var search = await GetAsync("search/multi?language=pt-BR&include_adult=false&query=" + Uri.EscapeDataString(query), token);
         var candidates = Items(search.RootElement, "results")
             .Select(item => (Item: item, Kind: Text(item, "media_type")))
             .Where(row => row.Kind is "movie" or "tv" && (!season.Success || row.Kind == "tv"))
+            .Where(row => seriesOnly == null || (row.Kind == "tv") == seriesOnly.Value)
             .Select(row => (row.Item, row.Kind, Score: MatchScore(row.Item, row.Kind, title, year, season.Success)))
             .Where(row => row.Score > 0 && Number(row.Item, "id") > 0)
             .OrderByDescending(row => row.Score).ThenByDescending(row => Number(row.Item, "vote_count")).ToArray();
@@ -100,7 +101,7 @@ internal sealed class TmdbClient : IDisposable
         var route = $"{kind}/{id}";
         var seasonRoute = season.Success && int.TryParse(season.Groups["number"].Value, out var number) && number > 0
             ? $"{route}/season/{number}" : null;
-        return await FetchDetailsAsync(route, seasonRoute, token);
+        return await FetchDetailsAsync(route, seasonRoute, token, includeVideos);
     }
 
     internal static string? RouteFromUrl(string value)
@@ -126,21 +127,22 @@ internal sealed class TmdbClient : IDisposable
         return false;
     }
 
-    public Task<TmdbDetails> LookupLinkedAsync(string route, CancellationToken token)
+    public Task<TmdbDetails> LookupLinkedAsync(string route, CancellationToken token, bool includeVideos = true)
     {
         var parts = route.Split('/');
-        return FetchDetailsAsync($"{parts[0]}/{parts[1]}", parts.Length == 4 ? route : null, token);
+        return FetchDetailsAsync($"{parts[0]}/{parts[1]}", parts.Length == 4 ? route : null, token, includeVideos);
     }
 
-    private async Task<TmdbDetails> FetchDetailsAsync(string route, string? seasonRoute, CancellationToken token)
+    private async Task<TmdbDetails> FetchDetailsAsync(string route, string? seasonRoute, CancellationToken token, bool includeVideos)
     {
-        using var details = await GetAsync(route + "?language=pt-BR&append_to_response=credits,videos&include_video_language=pt,en,null", token);
+        const string videosQuery = "&append_to_response=credits,videos&include_video_language=pt,en,null";
+        using var details = await GetAsync(route + "?language=pt-BR" + (includeVideos ? videosQuery : ""), token);
         using var seasonDetails = seasonRoute == null ? null :
-            await GetAsync(seasonRoute + "?language=pt-BR&append_to_response=videos&include_video_language=pt,en,null", token);
+            await GetAsync(seasonRoute + "?language=pt-BR" + (includeVideos ? "&append_to_response=videos&include_video_language=pt,en,null" : ""), token);
         var root = details.RootElement;
         var selected = seasonDetails?.RootElement ?? root;
         var videos = Items(Property(selected, "videos"), "results").Select(v=>v.Clone()).ToList();
-        if (!videos.Any(v=>Text(v,"site")=="YouTube"&&Text(v,"type")=="Trailer"&&MovieTrailer.IsVideoId(Text(v,"key"))))
+        if (includeVideos && !videos.Any(v=>Text(v,"site")=="YouTube"&&Text(v,"type")=="Trailer"&&MovieTrailer.IsVideoId(Text(v,"key"))))
         {
             try
             {
@@ -154,7 +156,7 @@ internal sealed class TmdbClient : IDisposable
         // A season may have no video of its own; use the identified series' video.
         if (seasonRoute != null && PickVideos(videos).Length == 0)
             videos.AddRange(Items(Property(root,"videos"),"results").Select(v=>v.Clone()));
-        var trailers=PickVideos(videos);
+        var trailers=includeVideos ? PickVideos(videos) : [];
         var trailer=trailers.FirstOrDefault();
         var credits = Property(root, "credits");
         var cast = Items(credits, "cast").Take(10)
@@ -183,9 +185,13 @@ internal sealed class TmdbClient : IDisposable
             title, date.Length >= 4 ? date[..4] : "", poster,Text(root,"backdrop_path"),trailers);
     }
 
+    internal static string? PosterUrl(string poster) => Regex.IsMatch(poster, @"\A/[A-Za-z0-9_-]+\.(?:jpg|png)\z")
+        ? "https://image.tmdb.org/t/p/w780" + poster : null;
+
     public async Task<string> DownloadPosterAsync(string poster, string route, CancellationToken token)
     {
-        if (!Regex.IsMatch(poster, @"\A/[A-Za-z0-9_-]+\.(?:jpg|png)\z")) return "";
+        var url = PosterUrl(poster);
+        if (url == null) return "";
         var directory = Path.Combine(Library.DataDirectory, "covers");
         var path = Path.Combine(directory, "tmdb-" + route.Replace('/', '-') + "-" + poster[1..]);
         if (File.Exists(path)) return path;
@@ -193,7 +199,7 @@ internal sealed class TmdbClient : IDisposable
         using var images = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false });
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(8));
-        using var response = await images.GetAsync("https://image.tmdb.org/t/p/w780" + poster,
+        using var response = await images.GetAsync(url,
             HttpCompletionOption.ResponseHeadersRead, timeout.Token);
         if (!response.IsSuccessStatusCode) return "";
         var bytes = await RemoteFiles.ReadBoundedAsync(response, 5 * 1024 * 1024, timeout.Token);

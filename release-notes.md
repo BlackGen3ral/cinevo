@@ -1,3 +1,4 @@
-- Assistir trailer abre o player dentro do Cinevo, tanto na ficha do filme quanto na central de séries. O player oferece pausa, tela cheia, recarregamento e escolha entre as prévias disponíveis.
-- Quando uma prévia está indisponível para reprodução incorporada, o Cinevo tenta outra do mesmo título e mostra o resultado no próprio player.
-- Filmes com arquivo local ou vídeo direto usam o player do Cinevo. Quando só existe um link de catálogo, a ficha informa a disponibilidade e mostra as opções de download quando houver.
+- Minha biblioteca separa Filmes e Séries. O filtro Importados mostra os títulos já trazidos de outras fontes e pode ser combinado com os filtros de tipo.
+- Filmes com vídeo disponível têm o botão Assistir no cartão. Séries oferecem reprodução por episódio, em ordem de temporada.
+- A ficha de um título importado permite vincular um vídeo que já está no PC. Downloads diretos concluídos e torrents com um único vídeo e origem identificada ficam disponíveis na biblioteca.
+- Capas ausentes na biblioteca são buscadas ao exibir os cartões, com consulta aos metadados e cache de tamanho limitado.

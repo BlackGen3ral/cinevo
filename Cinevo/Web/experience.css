@@ -49,3 +49,15 @@
   color: var(--muted);
   line-height: 1.55;
 }
+
+.library-tabs { flex-wrap: wrap; }
+.library-tabs .library-imported-filter { margin-left: 8px; }
+.episode-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+[data-current-section=library] .poster:has(img:not([src]))::after {
+  content: "Buscando capa…";
+  position: absolute;
+  inset: auto 12px 23px;
+  text-align: center;
+  font: 11px/1.5 "Segoe UI", sans-serif;
+  color: #b4bdd4;
+}

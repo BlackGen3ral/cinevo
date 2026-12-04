@@ -22,7 +22,20 @@ async function openSeriesHub(movie){
  transferAction('movie-details',movie.id).then(details=>{if(!trailer.isConnected)return;renderMovieTrailer(trailer,trailerActions,movie,details?.trailerId,details?.trailerIds);}).catch(()=>{if(trailer.isConnected)renderMovieTrailer(trailer,trailerActions,movie,null);});
  let seasonObjectUrl=null;view.dialog.addEventListener('close',()=>{if(seasonObjectUrl)URL.revokeObjectURL(seasonObjectUrl);});
  function select(season){if(seasonObjectUrl){URL.revokeObjectURL(seasonObjectUrl);seasonObjectUrl=null;}for(const b of tabs.children)b.setAttribute('aria-pressed',b.dataset.season==season.number);episodes.replaceChildren();const art=node('img','season-poster');art.alt='Capa da temporada '+season.number;art.onerror=()=>art.hidden=true;async function loadArt(){try{const response=await request('/api/season-cover/'+season.coverId);const url=URL.createObjectURL(await response.blob());if(!art.isConnected){URL.revokeObjectURL(url);return;}if(seasonObjectUrl)URL.revokeObjectURL(seasonObjectUrl);seasonObjectUrl=url;art.hidden=false;art.src=url;}catch{art.hidden=true;}}setTimeout(loadArt,0);episodes.append(art);const rows=node('div','season-episodes');episodes.append(rows);
-  for(const entry of season.episodes){const row=node('article','episode-row');const detail=node('div');detail.append(node('strong','',(entry.episode!=null?'E'+String(entry.episode).padStart(2,'0')+' · ':'')+entry.title),node('small','',entry.hasLocalFile?'Pronto no PC':entry.isOnline?'Disponível na origem':'Arquivo indisponível'),node('span','episode-state',entry.watched?'✓ Assistido':entry.resumeMilliseconds>1000?'Continuar · '+Math.floor(entry.resumeMilliseconds/60000)+' min':'Não assistido'));row.append(detail);row.append(button('Detalhes','secondary',()=>{view.dialog.close();showDetails(entry,true);}));rows.append(row);}
+  for(const entry of season.episodes){
+    const row=node('article','episode-row'), detail=node('div'), actions=node('div','episode-actions');
+    detail.append(node('strong','',(entry.episode!=null?'E'+String(entry.episode).padStart(2,'0')+' · ':'')+entry.title),
+      node('small','',entry.hasLocalFile?'Pronto no PC':entry.canPlay?'Vídeo direto':entry.isOnline?'Disponível na origem':'Arquivo indisponível'),
+      node('span','episode-state',entry.watched?'✓ Assistido':entry.resumeMilliseconds>1000?'Continuar · '+Math.floor(entry.resumeMilliseconds/60000)+' min':'Não assistido'));
+    if(entry.canPlay) actions.append(button(entry.resumeMilliseconds>1000&&!entry.watched?'Continuar':'Assistir','primary',async event=>{
+      const control=event.currentTarget;control.disabled=true;
+      try{await transferAction('play',entry.id);}
+      catch(error){view.status.textContent=error.message;}
+      finally{control.disabled=false;}
+    }));
+    actions.append(button('Detalhes','secondary',()=>{view.dialog.close();showDetails(entry,true);}));
+    row.append(detail,actions);rows.append(row);
+  }
   transferAction('series-season',season.coverId).then(result=>{if(result.available&&art.isConnected){loadArt();}}).catch(()=>{});
  }
  for(const season of data.seasons){const tab=button('Temporada '+season.number+' · '+season.episodes.length,'secondary',()=>select(season));tab.dataset.season=season.number;tabs.append(tab);}if(data.seasons.length)select(data.seasons.find(s=>s.number===(data.next?.season??1))||data.seasons[0]);

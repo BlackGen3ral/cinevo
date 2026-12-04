@@ -74,12 +74,17 @@ async function send(name, id, trigger) {
 }
 
 function poster(movie, className) {
-  if (!movie.hasCover) return null;
+  const lookup = state.section === 'library' && movie.canFindCover;
+  if (!movie.hasCover && !lookup) return null;
   const image = node('img', className);
   image.alt = '';
   image.decoding = 'async';
-  image.dataset.cover = movie.id + '?v=' + movie.coverVersion;
+  image.dataset.cover = coverRequest(movie, lookup);
   return image;
+}
+
+function coverRequest(movie, lookup) {
+  return movie.id + '?v=' + movie.coverVersion + (lookup ? '&lookup=true' : '');
 }
 
 async function loadImage(image) {
@@ -210,6 +215,13 @@ function movieCard(movie) {
   text.append(node('strong', '', movie.mediaType==='series'&&state.section!=='imports'?movie.seriesTitle:movie.title), node('small', '', [mediaLabel(movie), movie.year, movie.genre].filter(Boolean).join(' · ')));
   open.append(art, text);
   card.append(open);
+  if (state.section === 'library' && movie.mediaType !== 'series' && movie.canPlay) {
+    const play = command(movie.resumeMilliseconds > 1000 && !movie.watched ? 'Continuar' : 'Assistir',
+      'secondary', 'play', movie.id);
+    play.dataset.icon = 'play';
+    play.setAttribute('aria-label', 'Assistir ' + movie.title);
+    card.append(play);
+  }
   if (movie.importedOnly) {
     const add = command('Adicionar à biblioteca', 'secondary', 'add-to-library', movie.id);
     add.dataset.icon = 'add';add.dataset.controlAction='add';
@@ -309,7 +321,7 @@ async function stepHero(direction) {
       heroIndex = index;
       // Keep the current picture visible while loading the next one.
       if (movie.hasCover) {
-        const cover = movie.id + '?v=' + movie.coverVersion;
+        const cover = coverRequest(movie, movie.canFindCover);
         if (!images.has(cover)) images.set(cover, request('/api/cover/' + cover).then(r => r.blob()));
         await images.get(cover).catch(() => images.delete(cover));
         if (images.size > 90) images.delete(images.keys().next().value);
@@ -364,7 +376,8 @@ function renderShelf(id, title, movies, rail, index) {
 }
 
 function render(data) {
-  const home = state.section === 'library' && !state.search && !state.type;document.documentElement.dataset.currentSection=state.section;
+  const home = state.section === 'library' && !state.search && !state.type && state.site !== 'imported';
+  document.documentElement.dataset.currentSection=state.section;
   window.updateLibraryHome?.(data);
   if (heroTotal !== data.total || !home) { heroIndex = 0; heroSlide = null; }
   heroTotal = data.total;
@@ -384,8 +397,8 @@ function render(data) {
     heroKey = nextHero;
   }
   const heading = $('#page-head');
-  heading.hidden = home;
-  if (!home && headingKey !== state.section) {
+  heading.hidden = state.section === 'library';
+  if (!heading.hidden && headingKey !== state.section) {
     headingKey = state.section;
     heading.replaceChildren();
     const info = node('div');
@@ -432,6 +445,11 @@ function render(data) {
         for (const [title, entries] of series)
           showShelf(JSON.stringify([site, title]), site + ' · Série · ' + title, entries, true);
       }
+    } else if (state.section === 'library') {
+      const films = state.movies.filter(movie => movie.mediaType !== 'series');
+      const series = state.movies.filter(movie => movie.mediaType === 'series');
+      if (films.length) showShelf('library-films', 'Filmes', films);
+      if (series.length) showShelf('library-series', 'Séries', series);
     } else {
       showShelf(state.section + (home ? '-home' : '-grid'), home ? 'Sua coleção' : '', state.movies);
     }
@@ -467,6 +485,7 @@ function showDetails(movie, episode = false) {
   const signature = JSON.stringify(movie);
   if ($('#details').open && detailKey === signature) return;
   const dialog = $('#details');
+  dialog.dataset.episode = String(episode);
   const isSameMovie = dialog.open && detailId === movie.id;
   detailKey = signature;
   detailId = movie.id;
@@ -482,6 +501,23 @@ function showDetails(movie, episode = false) {
     introduction.append(metadata);
   }
   const mainActions = playActions(movie);
+  if (movie.isOnline && !movie.hasLocalFile) {
+    const link = button('Vincular vídeo do PC', 'secondary', async () => {
+      link.disabled = true;
+      try {
+        const updated = await transferAction('link-local-video', movie.id);
+        if (updated) {
+          showDetails(updated, episode);
+          await refresh(false, true);
+        }
+      } catch (error) {
+        const status = mainActions.querySelector('.playback-availability') || node('p', 'playback-availability');
+        status.textContent = error.message;
+        mainActions.append(status);
+      } finally { link.disabled = false; }
+    });
+    mainActions.append(link);
+  }
   if (movie.importedOnly) mainActions.append(command('+ Adicionar à biblioteca', 'accent', 'add-to-library', movie.id));
   if (movie.hasDownloadOptions) mainActions.append(button('Opções de download', 'secondary',
     event => showSourceDownloads(movie, event.currentTarget)));
@@ -657,7 +693,8 @@ let firstPage;
 async function refresh(append = false, keepPages = false) {
   if (state.section === 'downloads') return true;
   if (state.section === 'history') return window.refreshWatchHistory?.();
-  if (state.search && window.organizedSearch) return window.organizedSearch(state.search);
+  if (state.search && window.organizedSearch && !(state.section === 'library' && (state.site === 'imported' || state.type)))
+    return window.organizedSearch(state.search);
   window.hideOrganizedSearch?.();
   fetchCatalog?.abort();
   const current = fetchCatalog = new AbortController();
@@ -679,7 +716,7 @@ async function refresh(append = false, keepPages = false) {
     if (focused && document.activeElement === document.body) $('[data-movie="' + focused + '"] button')?.focus({ preventScroll: true });
     if ($('#details').open && detailId) {
       const updated = state.movies.find(movie => movie.id === detailId);
-      if (updated) showDetails(updated);
+      if (updated) showDetails(updated, $('#details').dataset.episode === 'true');
     }
     $('#main').setAttribute('aria-busy', 'false');
     return true;

@@ -12,7 +12,13 @@ public partial class MainWindow
         var next=SeriesCenter.Continue(entries,profile,library.ActiveViewer);
         return new{title=ImportedTitle.Describe(selected).Series,description=selected.CustomSynopsis.Length>0?selected.CustomSynopsis:selected.Description,
             next=next==null?null:WebMovieFor(next,profile),
-            seasons=entries.GroupBy(m=>ImportedTitle.Describe(m).Season??1).Select(group=>new{number=group.Key,coverId=WebId(group.First()),episodes=group.Select(m=>WebMovieFor(m,profile)).ToArray()}).ToArray()};
+            seasons=entries.GroupBy(m=>ImportedTitle.Describe(m).Season??1).Select(group=>new
+            {
+                number=group.Key,
+                coverId=WebId(group.FirstOrDefault(m=>m.SeasonPoster.Length>0)
+                    ?? group.FirstOrDefault(m=>m.Cover.Length>0||m.PortalCoverUrl.Length>0) ?? group.First()),
+                episodes=group.Select(m=>WebMovieFor(m,profile)).ToArray()
+            }).ToArray()};
     }
     private async Task<object?> SeriesActionAsync(WebAction command)
     {
@@ -39,6 +45,6 @@ public partial class MainWindow
     private async Task<byte[]?> ReadSeasonPosterAsync(string id)
     {
         var path=await Dispatcher.InvokeAsync(()=>webMovies.TryGetValue(id,out var m)&&library.Movies.Contains(m)?m.SeasonPoster:"");
-        return await ReadCoverFileAsync(path)??await ReadWebCoverAsync(id);
+        return await ReadCoverFileAsync(path)??await ReadWebCoverAsync(id,true);
     }
 }
