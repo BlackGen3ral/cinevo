@@ -27,11 +27,12 @@ public sealed class PortalFeed
 {
     public List<PortalItem> Items { get; set; } = [];
     public int? NextOffset { get; set; }
+    public string? NextCursor { get; set; }
 }
 public sealed record PortalSyncResult(int Added, int Total);
 public sealed record PortalDownload(string Url, string Label, string Kind);
 public sealed record PortalDownloads(List<PortalDownload> Options);
-public sealed record PortalImportBatch(int Count, string Next, string Message, string Partial, int Total = 0, bool Local = false);
+public sealed record PortalImportBatch(int Count, string Next, string Message, string Partial, int Total = 0, bool Local = false, int? Changed = null);
 public static class PortalService
 {
     public const string DefaultEndpoint = "https://cinevo-portal.arthurgabrielfera.workers.dev";
@@ -180,17 +181,25 @@ public static class PortalService
     {
         using var http = Client(connection,handler);
         var items = new Dictionary<string, PortalItem>(StringComparer.Ordinal);
-        int? offset = 0;
-        while (offset is int page)
+        var address = "/api/items?offset=0&cursor=";
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        var lastOffset = 0;
+        while (address.Length > 0)
         {
-            using var response = await http.GetAsync($"/api/items?offset={page}", HttpCompletionOption.ResponseHeadersRead, token);
+            if (!visited.Add(address)) throw new InvalidDataException("O portal retornou uma página repetida.");
+            using var response = await http.GetAsync(address, HttpCompletionOption.ResponseHeadersRead, token);
             if (response.StatusCode == HttpStatusCode.Unauthorized) throw new InvalidDataException("A chave do portal não foi aceita. Importe novamente o arquivo de conexão.");
             response.EnsureSuccessStatusCode();
             var bytes = await RemoteFiles.ReadBoundedAsync(response, 8 * 1024 * 1024, token);
             var feed = JsonSerializer.Deserialize<PortalFeed>(bytes, JsonOptions) ?? throw new InvalidDataException("O portal retornou um catálogo inválido.");
             foreach (var item in feed.Items) items[item.Id] = item;
-            offset = feed.NextOffset;
-            if (offset <= page) throw new InvalidDataException("O portal retornou uma página inválida.");
+            if (feed.NextOffset is int nextOffset)
+            {
+                if (nextOffset <= lastOffset) throw new InvalidDataException("O portal retornou uma página inválida.");
+                lastOffset = nextOffset;
+            }
+            address = !string.IsNullOrEmpty(feed.NextCursor) ? "/api/items?cursor=" + Uri.EscapeDataString(feed.NextCursor) :
+                feed.NextOffset is > 0 ? $"/api/items?offset={feed.NextOffset}" : "";
         }
         var imported = 0;
         var total = 0;

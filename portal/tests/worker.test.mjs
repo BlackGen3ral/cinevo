@@ -125,6 +125,38 @@ test('switching legacy catalog to WordPress preserves IDs and concurrent imports
  assert.ok(record);
  assert.equal(JSON.parse(record.data).downloadUrl,'https://wp.example.org/a.mp4');
  assert.equal(JSON.parse(record.data).catalogSource,'wordpress');
+ const repeated=await run();
+ assert.equal(repeated.status,200);
+ const batch=await repeated.json();
+ assert.equal(batch.count,8);
+ assert.equal(batch.changed,0);
+});
+
+test('catalog cursor pages with tied dates are complete and scoped to the session',async()=>{
+ const token='3'.repeat(64),owner=createHash('sha256').update(token).digest('hex');
+ const rows=Array.from({length:805},(_,i)=>{
+  const id=i.toString(16).padStart(64,'0'),source='https://example.org/movie/'+i;
+  return db.prepare('INSERT INTO catalog_items(id,owner_hash,source_url,title,data,created_at) VALUES(?,?,?,?,?,?)')
+   .bind(id,owner,source,'Filme '+i,JSON.stringify({title:'Filme '+i,sourceUrl:source}),'2026-11-14');
+ });
+ for(let i=0;i<rows.length;i+=100)await db.batch(rows.slice(i,i+100));
+ const fetchCursor=(cursor,authorization=token)=>mf.dispatchFetch('https://portal.test/api/items?cursor='+encodeURIComponent(cursor),{headers:{Authorization:'Bearer '+authorization}});
+ const ids=[];
+ let cursor='';
+ do {
+  const response=await fetchCursor(cursor);
+  assert.equal(response.status,200);
+  const page=await response.json();
+  ids.push(...page.items.map(item=>item.id));
+  cursor=page.nextCursor;
+ }while(cursor!==null);
+ assert.deepEqual(ids,Array.from({length:805},(_,i)=>(804-i).toString(16).padStart(64,'0')));
+ assert.equal((await fetchCursor('invalid')).status,400);
+ const foreign=await(await fetchCursor('2026-11-14|'+ids[399],key)).json();
+ assert.ok(foreign.items.every(item=>!ids.includes(item.id)));
+ const plan=await db.prepare('EXPLAIN QUERY PLAN SELECT id,data,created_at FROM catalog_items WHERE owner_hash=? AND (created_at,id)<(?,?) ORDER BY created_at DESC,id DESC LIMIT ?').bind(owner,'2026-11-14',ids[799],401).all();
+ assert.ok(plan.results.some(row=>row.detail.includes('catalog_owner_cursor')));
+ assert.ok(plan.results.every(row=>!row.detail.includes('TEMP B-TREE')));
 });
 
 test('download lookup works with no database binding and requires a session',async()=>{

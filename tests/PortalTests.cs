@@ -26,6 +26,13 @@ public static class PortalTests
             "Novidades devem entrar nos importados sem duplicar os títulos existentes ou mudar sua biblioteca");
         Check(library.Movies[1].PortalCoverUrl == newItem.CoverUrl && library.Movies[1].Cover.Length == 0,
             "A sincronização deve disponibilizar a capa antes de baixar a imagem.");
+        foreach (var legacyPaging in new[] { false, true })
+        {
+            var paging = new PagedFeedHandler(item, newItem, legacyPaging);
+            var result = await PortalService.SyncAsync(library, connection, CancellationToken.None, paging);
+            Check(result.Total == 2 && result.Added == 0 && paging.Requests == 2,
+                "A sincronização deve percorrer o cursor novo e manter o suporte ao portal anterior.");
+        }
         var cache = Path.Combine(root, "portal-covers");
         Directory.CreateDirectory(cache);
         string Cached(char letter) => Path.Combine(cache, $"portal-{id}-{new string(letter, 64)}.img");
@@ -62,6 +69,22 @@ public static class PortalTests
     private sealed class FeedHandler(params PortalItem[] items):HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken token){Check(request.Headers.Authorization?.Scheme=="Bearer","Token de autenticação ausente");Check(request.RequestUri?.AbsolutePath=="/api/items","A sincronização não deve baixar todas as capas");return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent(JsonSerializer.Serialize(new{items}))});}
+    }
+    private sealed class PagedFeedHandler(PortalItem first, PortalItem second, bool legacy) : HttpMessageHandler
+    {
+        public int Requests { get; private set; }
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            const string cursor = "2026-11-14|";
+            var query = request.RequestUri?.Query;
+            var feed = ++Requests == 1
+                ? new PortalFeed { Items = [first], NextCursor = legacy ? null : cursor + first.Id, NextOffset = legacy ? 200 : null }
+                : new PortalFeed { Items = [second] };
+            Check(query == (Requests == 1 ? "?offset=0&cursor=" :
+                legacy ? "?offset=200" : "?cursor=" + Uri.EscapeDataString(cursor + first.Id)), "Página inesperada.");
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                { Content = new StringContent(JsonSerializer.Serialize(feed)) });
+        }
     }
     private sealed class DownloadHandler(byte[] payload,string type="video/mp4"):HttpMessageHandler
     {

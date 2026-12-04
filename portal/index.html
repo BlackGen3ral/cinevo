@@ -97,12 +97,12 @@ function status(s){$('status').textContent=s}
 async function load() {
  try {
   const catalog = new Map();
-  let offset = 0;
+  let cursor = '';
   do {
-   const page = await api('/api/items?offset=' + offset);
+   const page = await api('/api/items?cursor=' + encodeURIComponent(cursor));
    for (const item of page.items) catalog.set(item.id, item);
-   offset = page.nextOffset;
-  } while (offset != null);
+   cursor = page.nextCursor;
+  } while (cursor != null);
   items = [...catalog.values()];
   render();
  } catch(error) { status(error.message); }
@@ -133,7 +133,7 @@ async function importPages(url, continuation = false) {
  $('submit').disabled = $('url').disabled = true;
  more.hidden = true;
  pause.hidden = pause.disabled = false;
- let total = 0, outcome = '';
+ let total = 0, changed = 0, outcome = '';
  nextPage = url;
  try {
   while (nextPage && !paused) {
@@ -141,6 +141,7 @@ async function importPages(url, continuation = false) {
    status(total ? `${total} títulos processados. Buscando próximas páginas…` : 'Buscando filmes no endereço…');
    const result = await api('/api/import', {method:'POST', body:JSON.stringify({url:current, continuation})});
    total += result.count;
+   changed += result.changed ?? result.count;
    nextPage = result.next || '';
    outcome = result.message;
    if (result.partial) { outcome = result.partial; break; }
@@ -158,7 +159,7 @@ async function importPages(url, continuation = false) {
   outcome = error.message;
   if (!continuation) nextPage = '';
  } finally {
-  if (total) await load();
+  if (changed) await load();
   status(total > 1 ? `${total} títulos processados. ${nextPage || !outcome.endsWith('processados.') ? outcome : ''}`.trim() : outcome);
   more.hidden = !nextPage;
   pause.hidden = true;

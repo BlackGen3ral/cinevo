@@ -33,6 +33,8 @@ public partial class MainWindow
 
     private async Task WatchCatalogsAsync()
     {
+        var syncNeeded = false;
+        var nextSync = DateTime.MinValue;
         while (!closed)
         {
             try
@@ -47,19 +49,27 @@ public partial class MainWindow
                         if (!CatalogWatch.IsDue(source, DateTime.UtcNow)) continue;
                         try
                         {
-                            await CatalogWatch.AdvanceAsync(source,
+                            var batch = await CatalogWatch.AdvanceAsync(source,
                                 (address, continuation, token) => source.LocalImport ? ImportLocalCatalogAsync(address, token) :
                                     PortalService.ImportBatchAsync(connection, address, continuation, token),
                                 DateTime.UtcNow, lifetime.Token);
+                            syncNeeded |= !source.LocalImport && (batch.Changed ?? batch.Count) > 0;
                         }
                         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { return; }
                         catch (Exception)
                         {
+                            // A request can fail after the portal has already saved part of a batch.
+                            syncNeeded |= !source.LocalImport;
                             source.RetryAfterUtc = DateTime.UtcNow.AddMinutes(5);
                         }
                         if (closed) return;
                         library.Save();
-                        if (!source.LocalImport) await SyncPortalAsync(false);
+                    }
+                    if (syncNeeded && DateTime.UtcNow >= nextSync && !webImporting && manualPortalImports == 0)
+                    {
+                        var synced = await SyncPortalAsync(false);
+                        if (synced) syncNeeded = false;
+                        nextSync = DateTime.UtcNow.AddMinutes(5);
                     }
                 }
             }

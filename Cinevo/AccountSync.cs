@@ -33,10 +33,21 @@ public partial class MainWindow
         if(account==null||accountBusy||closed)return;
         accountBusy=true;var active=account;
         try {
+            var remoteProfiles = new HashSet<string>(StringComparer.Ordinal);
             using(var profiles=await AccountRequestAsync("/api/account/profiles",token:active.Token)){
-                foreach(var item in profiles.RootElement.GetProperty("profiles").EnumerateArray()){var p=item.Deserialize<ViewerProfile>(AccountJson)!;if(!library.Profiles.Any(v=>v.Id==p.Id)&&library.Profiles.Count<8)library.Profiles.Add(p);}
+                foreach (var item in profiles.RootElement.GetProperty("profiles").EnumerateArray())
+                {
+                    var profile = item.Deserialize<ViewerProfile>(AccountJson)!;
+                    remoteProfiles.Add(profile.Id);
+                    if (!library.Profiles.Any(viewer => viewer.Id == profile.Id) && library.Profiles.Count < 8)
+                        library.Profiles.Add(profile);
+                }
             }
-            using(await AccountRequestAsync("/api/account/profiles",new{profiles=library.Profiles},active.Token)){}
+            var newProfiles = library.Profiles.Where(viewer => !remoteProfiles.Contains(viewer.Id)).ToArray();
+            if (newProfiles.Length > 0)
+            {
+                using var created = await AccountRequestAsync("/api/account/profiles", new { profiles = newProfiles }, active.Token);
+            }
             foreach(var viewer in library.Profiles.ToArray()){
             var profile=viewer.Id;
             if(!active.ViewerBaselines.TryGetValue(profile,out var baselineMap))active.ViewerBaselines[profile]=baselineMap=profile==Viewers.Default?active.Baseline:[];

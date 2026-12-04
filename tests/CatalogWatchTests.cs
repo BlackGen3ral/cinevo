@@ -69,8 +69,14 @@ internal static class CatalogWatchTests
         if (CatalogWatch.IsDue(source, now.AddMinutes(34)) || !CatalogWatch.IsDue(source, now.AddMinutes(35)) || source.Next.Length > 0)
             throw new Exception("O catálogo deve voltar a ser consultado após 30 minutos da conclusão.");
         await CatalogWatch.AdvanceAsync(source, (address, continuation, token) =>
-            Task.FromResult(new PortalImportBatch(2, source.Address, "", "")), now.AddMinutes(35), CancellationToken.None);
-        if (source.Next.Length > 0) throw new Exception("Paginação circular não foi encerrada.");
+            Task.FromResult(new PortalImportBatch(2, "https://example.org/page/2/", "", "", Changed: 0)), now.AddMinutes(35), CancellationToken.None);
+        if (source.Next.Length > 0 || source.LastCompletedUtc != now.AddMinutes(5) ||
+            CatalogWatch.IsDue(source, now.AddMinutes(64)))
+            throw new Exception("A consulta de novidades não deve reiniciar toda a paginação do catálogo.");
+        await CatalogWatch.AdvanceAsync(source, (address, continuation, token) =>
+            Task.FromResult(new PortalImportBatch(2, source.Address, "", "")), now.AddDays(1).AddMinutes(5), CancellationToken.None);
+        if (source.Next.Length > 0 || source.LastCompletedUtc != now.AddDays(1).AddMinutes(5))
+            throw new Exception("A revisão completa diária deve terminar mesmo quando a origem repete a página.");
         source.ImportRevision = 0;
         source.Next = "https://example.org/page/53/";
         CatalogWatch.Discover(library);

@@ -6,9 +6,11 @@ Portal em português publicado na conta Cloudflare do proprietário, com Worker 
 
 Arquivos: `worker.mjs`, `accounts.mjs`, `importer.mjs` e `index.html` (módulo de texto). A configuração pública dos recursos está em `deployment.json`. O esquema está em `schema.sql`. Recursos já existentes: Worker `cinevo-portal`, banco D1 `cinevo-portal`. Não recrie o banco ao atualizar o código.
 
-Para publicar pela integração Cloudflare, envie os quatro módulos em multipart no endpoint `PUT /accounts/{account_id}/workers/scripts/cinevo-portal` com `main_module: worker.mjs`, a data de compatibilidade de `deployment.json` e os bindings D1 `DB` e Durable Object `ACCOUNTS` indicados em `deployment.json`. Em atualizações, preserve o namespace de contas já existente. `index.html` usa Content-Type `text/plain`; os outros módulos usam `application/javascript+module`. Preserve o banco e os dados. Observabilidade e traces devem permanecer habilitados. Habilite o subdomínio workers.dev apenas na criação. Nenhum segredo Cloudflare integra esse projeto.
+Para publicar pela integração Cloudflare, envie os quatro módulos em multipart no endpoint `PUT /accounts/{account_id}/workers/scripts/cinevo-portal` com `main_module: worker.mjs`, a data de compatibilidade de `deployment.json` e os bindings D1 `DB` e Durable Object `ACCOUNTS` indicados em `deployment.json`. Em atualizações, preserve o namespace de contas e os bindings de segredos existentes. Envie `index.html` como `text/plain` e os outros módulos como `application/javascript+module`. A configuração mantém logs em 20% e traces em 5% das requisições. Habilite o subdomínio workers.dev apenas na criação.
 
 Tabelas: `catalog_items` é o catálogo atual com isolamento por `owner_hash`. Uma tabela legada `items`, caso existente, não deve ser apagada sem revisar a migração. Identificadores de conexão nunca são salvos em texto no banco.
+
+Antes de publicar a paginação por cursor em uma instalação existente, aplique o índice aditivo `catalog_owner_cursor` de `schema.sql` ao D1 existente. `GET /api/items?cursor=` começa a listagem. Envie `nextCursor` no parâmetro `cursor` até que o retorno seja nulo. A ordenação usa data e ID, inclusive para registros com a mesma data. O parâmetro `offset` segue disponível para versões anteriores do app. `POST /api/import` informa `count` para títulos processados e `changed` para registros novos ou atualizados.
 
 ## Verificação
 

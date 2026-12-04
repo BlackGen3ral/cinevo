@@ -4,6 +4,7 @@ import {importCatalog,ImportError,boundedText,fetchPublic,loadDownloads} from '.
 import html from './index.html';
 const security={'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Cache-Control':'no-store','Permissions-Policy':'camera=(), microphone=(), geolocation=()'};
 function json(value,status=200){return Response.json(value,{status,headers:security});}
+function catalogItem(row){return {...JSON.parse(row.data),id:row.id,added:row.created_at};}
 function sessionKey(request){const bearer=(request.headers.get('Authorization')||'').replace(/^Bearer /,'');const cookie=(request.headers.get('Cookie')||'').match(/(?:^|;\s*)cinevo_session=([a-f0-9]{64})(?:;|$)/)?.[1]||'';const key=bearer||cookie;return /^[a-f0-9]{64}$/.test(key)?key:'';}
 function newKey(){return [...crypto.getRandomValues(new Uint8Array(32))].map(b=>b.toString(16).padStart(2,'0')).join('');}
 function sessionCookie(key){return `cinevo_session=${key}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=31536000`;}
@@ -30,13 +31,29 @@ export default {async fetch(request,env){
    return json({options:await loadDownloads(data.url)});
   }
   if(url.pathname==='/api/items'&&request.method==='GET'){
+   if(url.searchParams.has('cursor')){
+    const cursor=url.searchParams.get('cursor');
+    let before,id;
+    if(cursor){
+     [before,id]=cursor.split('|');
+     if(!/^[a-f0-9]{64}$/.test(id||'')||!/^[\dTZ:.-]{10,30}$/.test(before)||cursor!==before+'|'+id)
+      throw new ImportError('Página inválida.');
+    }
+    const size=400;
+    const base='SELECT id,data,created_at FROM catalog_items WHERE owner_hash=?';
+    const order=' ORDER BY created_at DESC,id DESC LIMIT ?';
+    const query=cursor?env.DB.prepare(base+' AND (created_at,id)<(?,?)'+order).bind(owner,before,id,size+1):
+     env.DB.prepare(base+order).bind(owner,size+1);
+    const {results}=await query.all(),last=results[size-1];
+    return json({items:results.slice(0,size).map(catalogItem),nextCursor:results.length>size?last.created_at+'|'+last.id:null});
+   }
    const paged = url.searchParams.has('offset');
    const offset = Number(url.searchParams.get('offset') || 0);
    if (!Number.isSafeInteger(offset) || offset < 0) throw new ImportError('Página inválida.');
    const size = paged ? 200 : 1000;
-   const {results}=await env.DB.prepare('SELECT id,data,created_at FROM catalog_items WHERE owner_hash=? ORDER BY created_at DESC,id LIMIT ? OFFSET ?').bind(owner,size+1,offset).all();
+   const {results}=await env.DB.prepare('SELECT id,data,created_at FROM catalog_items WHERE owner_hash=? ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?').bind(owner,size+1,offset).all();
    const hasMore = results.length > size;
-   return json({items:results.slice(0,size).map(r=>({...JSON.parse(r.data),id:r.id,added:r.created_at})),limitReached:hasMore,nextOffset:hasMore?offset+size:null});
+   return json({items:results.slice(0,size).map(catalogItem),limitReached:hasMore,nextOffset:hasMore?offset+size:null});
   }
   if(url.pathname==='/api/import'&&request.method==='POST'){
    const text=await boundedText(request,8192);let data;try{data=JSON.parse(text);}catch{throw new ImportError('Endereço inválido.');}
@@ -51,14 +68,19 @@ export default {async fetch(request,env){
     statements.push(env.DB.prepare(`INSERT INTO catalog_items(id,owner_hash,source_url,title,data,created_at)
       VALUES(COALESCE((SELECT id FROM catalog_items WHERE owner_hash=? AND source_url=?
         AND (?=1 OR json_extract(data,'$.catalogSource')='wordpress') ORDER BY created_at,id LIMIT 1),?),?,?,?,?,?)
-      ON CONFLICT DO UPDATE SET data=json_patch(catalog_items.data, excluded.data)`)
+      ON CONFLICT DO UPDATE SET data=json_patch(catalog_items.data, excluded.data)
+      WHERE catalog_items.data <> json_patch(catalog_items.data, excluded.data)`)
       .bind(owner,item.sourceUrl,item.canonicalSource?1:0,id,owner,item.sourceUrl,item.title,JSON.stringify(available),new Date().toISOString()));
    }
-   for(let start=0;start<statements.length;start+=40) await env.DB.batch(statements.slice(start,start+40));
+   let changed=0;
+   for(let start=0;start<statements.length;start+=40){
+    const results=await env.DB.batch(statements.slice(start,start+40));
+    for(const {meta} of results) changed+=meta.changes;
+   }
    const count = imported.length;
    const savedLink = count === 1 && imported[0].linkOnly;
    const message = savedLink?'Salvamos o link da página. Nenhum filme foi identificado. Tente o endereço de um filme específico.':`${count} ${count===1?'título processado':'títulos processados'}.`;
-   return json({count,next,message,partial,total});
+   return json({count,changed,next,message,partial,total});
   }
   const match=url.pathname.match(/^\/api\/items\/([a-f0-9]{64})(\/cover|\/downloads)?$/);
   if(match&&request.method==='DELETE'&&!match[2]){await env.DB.prepare('DELETE FROM catalog_items WHERE id=? AND owner_hash=?').bind(match[1],owner).run();return json({ok:true});}

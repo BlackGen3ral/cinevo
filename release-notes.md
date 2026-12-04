@@ -1,2 +1,3 @@
-- O botão de pausa e retomada responde ao clique e confirma a mudança assim que o player a aplica.
-- O progresso é salvo depois que a pausa é confirmada, para que a gravação da biblioteca não atrase o comando.
+- O portal carrega cada página do catálogo sem reler as anteriores e só grava títulos novos ou alterados.
+- O app verifica as páginas recentes das fontes a cada 30 minutos, revisa o catálogo completo diariamente e agrupa sincronizações em segundo plano.
+- Perfis já existentes na conta deixam de ser enviados a cada sincronização.

@@ -26,6 +26,9 @@ public sealed class CatalogSource
 
 public static class CatalogWatch
 {
+    private static readonly TimeSpan HeadInterval = TimeSpan.FromMinutes(30);
+    private static readonly TimeSpan FullInterval = TimeSpan.FromDays(1);
+
     public static string NormalizeImportAddress(string address)
     {
         if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) ||
@@ -68,27 +71,29 @@ public static class CatalogWatch
     }
 
     public static bool IsDue(CatalogSource source, DateTime now) => source.RetryAfterUtc <= now &&
-        (source.Next.Length > 0 || now - source.LastCompletedUtc >= TimeSpan.FromMinutes(30));
+        (source.Next.Length > 0 || now - source.LastCompletedUtc >= FullInterval ||
+         now - (source.LastHeadCheckUtc > source.LastCompletedUtc ? source.LastHeadCheckUtc : source.LastCompletedUtc) >= HeadInterval);
 
-    public static async Task AdvanceAsync(CatalogSource source,
+    public static async Task<PortalImportBatch> AdvanceAsync(CatalogSource source,
         Func<string, bool, CancellationToken, Task<PortalImportBatch>> fetch, DateTime now, CancellationToken token)
     {
-        var checkHead = source.Next.Length > 0 && now - source.LastHeadCheckUtc >= TimeSpan.FromMinutes(30);
+        var checkHead = source.Next.Length > 0 ? now - source.LastHeadCheckUtc >= HeadInterval :
+            now - source.LastCompletedUtc < FullInterval;
         var continuation = source.Next.Length > 0 && !checkHead;
         var address = continuation ? source.Next : source.Address;
         var batch = await fetch(address, continuation, token);
         token.ThrowIfCancellationRequested();
         if (batch.Partial.Length > 0)
         {
-            if (batch.Count > 0 && RemoteFiles.IsPublicHttps(batch.Next) && !source.Visited.Contains(batch.Next))
+            if (!checkHead && batch.Count > 0 && RemoteFiles.IsPublicHttps(batch.Next) && !source.Visited.Contains(batch.Next))
                 source.Next = batch.Next;
             source.RetryAfterUtc = now.AddMinutes(5);
-            return;
+            return batch;
         }
         if (!continuation) source.LastHeadCheckUtc = now;
         source.RetryAfterUtc = default;
         // Recheck the newest pages while preserving a long catalog's backfill cursor.
-        if (checkHead) return;
+        if (checkHead) return batch;
         source.Visited.Add(address);
         var next = batch.Next;
         if (next.Length > 0 && (!RemoteFiles.IsPublicHttps(next) || source.Visited.Contains(next))) next = "";
@@ -98,5 +103,6 @@ public static class CatalogWatch
             source.LastCompletedUtc = now;
             source.Visited.Clear();
         }
+        return batch;
     }
 }
