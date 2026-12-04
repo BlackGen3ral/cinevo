@@ -63,7 +63,7 @@ public sealed class Movie : INotifyPropertyChanged
     [System.Text.Json.Serialization.JsonIgnore] public string State => IsOnline && !HasLocalFile ? StreamUrl.Length > 0 ? "Vídeo online" : "Link da origem" : !Available ? "Arquivo indisponível" : Watched ? "✓ Assistido" : "Para assistir";
     [System.Text.Json.Serialization.JsonIgnore] public string Badge => Favorite ? "★ FAVORITO" : Rating > 0 ? new string('★', Rating) : "CINEVO";
     [System.Text.Json.Serialization.JsonIgnore] public string Initial => string.IsNullOrWhiteSpace(Title) ? "C" : Title[..1].ToUpperInvariant();
-    [System.Text.Json.Serialization.JsonIgnore] public string PlayLabel => IsOnline && !HasLocalFile && StreamUrl.Length == 0 ? "↗  Abrir origem" : ResumeMilliseconds > 30000 && !Watched ? "▶  Continuar" : "▶  Assistir";
+    [System.Text.Json.Serialization.JsonIgnore] public string PlayLabel => IsOnline && !HasLocalFile && !RemoteFiles.IsPublicHttps(StreamUrl) ? "Ver detalhes" : ResumeMilliseconds > 30000 && !Watched ? "▶  Continuar" : "▶  Assistir";
     [System.Text.Json.Serialization.JsonIgnore] public double Progress => DurationMilliseconds > 0 ? Math.Clamp(ResumeMilliseconds * 100d / DurationMilliseconds, 0, 100) : 0;
 }
 public sealed record ScheduledTorrent(string Hash, DateTime At);

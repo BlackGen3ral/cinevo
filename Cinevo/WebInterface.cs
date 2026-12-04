@@ -442,7 +442,11 @@ public partial class MainWindow
             throw new InvalidDataException("O título não está mais disponível.");
         switch (command.Name)
         {
-            case "play": await RunWebDialogAsync(() => Play(movie)); return;
+            case "play":
+                if (movie.IsOnline && !movie.HasLocalFile && !RemoteFiles.IsPublicHttps(movie.StreamUrl))
+                    throw new InvalidDataException("Este título precisa de um vídeo direto ou de um arquivo no PC para ser reproduzido.");
+                await RunWebDialogAsync(() => Play(movie));
+                return;
             case "details": RunWebDialog(() => ShowMovieDetails(movie)); return;
             case "add-to-library": AddImportedMovie(movie); return;
             case "remove-movie": RemoveFromLibrary(movie); return;

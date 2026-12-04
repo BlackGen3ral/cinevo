@@ -121,7 +121,7 @@ public partial class MainWindow : Window
     {
         if (movie.IsOnline && !movie.HasLocalFile)
         {
-            if (movie.StreamUrl.Length == 0) { if (RemoteFiles.IsPublicHttps(movie.SourceUrl)) Process.Start(new ProcessStartInfo(movie.SourceUrl) { UseShellExecute = true }); return; }
+            if (!RemoteFiles.IsPublicHttps(movie.StreamUrl)) { ShowMovieDetails(movie); return; }
             try { Status.Text="Conectando ao vídeo da origem…"; await RemoteFiles.ValidateAsync(movie.StreamUrl,lifetime.Token); }
             catch(Exception ex) { if (!closed) MessageBox.Show("Não foi possível acessar o vídeo: "+ex.Message,"Cinevo"); return; }
             if(closed)return;

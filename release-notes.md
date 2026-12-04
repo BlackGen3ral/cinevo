@@ -1,5 +1,3 @@
-- A busca de trailers reconhece variações com número da franquia antes do subtítulo, como Missão: Impossível 6 – Efeito Fallout, mantendo a conferência do ano. As prévias priorizam português, aceitam outros idiomas e usam teaser quando não há trailer disponível.
-- O player pode escolher entre as prévias do mesmo título e tenta outra quando um vídeo foi removido ou bloqueia a reprodução incorporada. Buscar trailer consulta novamente a identificação. Nenhuma prévia inicia com som automaticamente.
-- A central de séries agora exibe o trailer integrado. Uma temporada sem prévia própria pode utilizar a prévia da série identificada.
-- Rolagem suave no modo controle, para cima, para baixo e entre capas. A animação acompanha a nova seleção e é interrompida ao voltar para mouse ou teclado; a preferência de movimento reduzido continua respeitada.
-- Opções de download reorganizadas em cartões por fonte, com qualidade, tamanho, áudio, formato e ação em destaque quando publicados pela origem. A janela mostra a contagem de opções, estados de consulta e o destino do torrent, preservando a escolha de episódios / arquivos.
+- Assistir trailer abre o player dentro do Cinevo, tanto na ficha do filme quanto na central de séries. O player oferece pausa, tela cheia, recarregamento e escolha entre as prévias disponíveis.
+- Quando uma prévia está indisponível para reprodução incorporada, o Cinevo tenta outra do mesmo título e mostra o resultado no próprio player.
+- Filmes com arquivo local ou vídeo direto usam o player do Cinevo. Quando só existe um link de catálogo, a ficha informa a disponibilidade e mostra as opções de download quando houver.

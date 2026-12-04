@@ -106,8 +106,14 @@ async function loadImage(image) {
 
 function playActions(movie) {
   const actions = node('div', 'actions');
+  if (movie.isOnline && !movie.canPlay) {
+    actions.append(node('p', 'playback-availability', movie.hasDownloadOptions
+      ? 'Para assistir no Cinevo, baixe o vídeo pelas opções do título.'
+      : 'Este título ainda não tem um vídeo disponível para reprodução.'));
+    return actions;
+  }
   const play = command(movie.playLabel.replace(/^[↗▶]\s*/, ''), 'primary', 'play', movie.id);
-  play.dataset.icon = movie.playLabel.startsWith('↗') ? 'external' : 'play';
+  play.dataset.icon = 'play';
   actions.append(play);
   return actions;
 }
@@ -638,7 +644,7 @@ function renderTmdb(section, introduction, synopsis, tmdb, usesSynopsis, movie) 
 }
 
 function renderMovieTrailer(section,actions,movie,id,alternatives){window.CinevoTrailers?.render(section,actions,movie,id,alternatives);}
-window.refreshMovieTrailer=async(movie,section,actions)=>{const details=await transferAction('movie-details-refresh',movie.id);if(!section.isConnected)return;movieDetails.delete(movieDetailKey(movie));delete section.dataset.trailer;renderMovieTrailer(section,actions,movie,details?.trailerId,details?.trailerIds);};
+window.refreshMovieTrailer=async(movie,section,actions)=>{const details=await transferAction('movie-details-refresh',movie.id);if(!section.isConnected)return;movieDetails.delete(movieDetailKey(movie));renderMovieTrailer(section,actions,movie,details?.trailerId,details?.trailerIds);};
 
 async function catalog(page, limit, signal) {
   const smartSearch = typeof smartFilters !== 'undefined' && Object.keys(smartFilters).length ? '@smart:' + JSON.stringify({search:state.search,filter:smartFilters}) : state.search;
