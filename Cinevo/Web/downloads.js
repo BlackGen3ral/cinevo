@@ -9,7 +9,10 @@ async function transferAction(name, id, address, downloadFolder) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name, id, address, downloadFolder })
   });
-  return response.status === 204 ? null : response.json();
+  if (response.status === 204) return null;
+  const result = await response.json();
+  if (name === 'play' || name === 'torrent-play') window.CinevoDesktopPlayer?.present(result);
+  return result;
 }
 
 function storageSize(value) {

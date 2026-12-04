@@ -319,8 +319,21 @@ public partial class MainWindow : Window
         }
     }
     private bool waitingTvDownloads;
+    private bool waitingDesktopPlayback;
     private async void OnClosing(object? sender, CancelEventArgs e)
     {
+        if (waitingDesktopPlayback) { e.Cancel = true; return; }
+        if (desktopPlayback != null)
+        {
+            e.Cancel = true;
+            waitingDesktopPlayback = true;
+            try { await StopDesktopPlaybackAsync(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Status.Text = "Não foi possível salvar o progresso do vídeo."; }
+            finally { waitingDesktopPlayback = false; }
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+            Close();
+            return;
+        }
         if(tvDirectTasks.Count>0){e.Cancel=true;if(waitingTvDownloads)return;waitingTvDownloads=true;foreach(var job in tvJobs.Values)job.Cancel?.Cancel();await Task.WhenAll(tvDirectTasks.ToArray());await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);waitingTvDownloads=false;Close();return;}
         scan?.Cancel();
         closed = true; lifetime.Cancel();

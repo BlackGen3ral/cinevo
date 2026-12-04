@@ -1,4 +1,3 @@
-- Minha biblioteca separa Filmes e Séries. O filtro Importados mostra os títulos já trazidos de outras fontes e pode ser combinado com os filtros de tipo.
-- Filmes com vídeo disponível têm o botão Assistir no cartão. Séries oferecem reprodução por episódio, em ordem de temporada.
-- A ficha de um título importado permite vincular um vídeo que já está no PC. Downloads diretos concluídos e torrents com um único vídeo e origem identificada ficam disponíveis na biblioteca.
-- Capas ausentes na biblioteca são buscadas ao exibir os cartões, com consulta aos metadados e cache de tamanho limitado.
+- Minha biblioteca ganhou Buscar capas faltantes. A janela mostra o andamento, as capas recuperadas e os títulos sem resultado. A busca pode ser cancelada.
+- Assistir abre o player dentro da interface do Cinevo, com linha do tempo, prévias, tela cheia, volume e um painel separado de áudio e legendas.
+- O player integrado usa o LibVLC, salva o ponto de reprodução e mantém a seleção de faixas, o ajuste de legenda e o próximo episódio. A imagem no player integrado vai até 1080p.

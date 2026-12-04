@@ -1,0 +1,174 @@
+html:has(.desktop-player[open]) { overflow: hidden; }
+.desktop-player {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: #080910;
+  color: #f1ebfb;
+  overflow: hidden;
+}
+.desktop-player[open] {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  animation: none;
+}
+.desktop-player::backdrop { background: #080910; }
+.desktop-player-head {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  min-width: 0;
+  padding: 13px clamp(14px, 3vw, 44px);
+  background: linear-gradient(#10111bf5, #10111bba 70%, #10111b00);
+}
+.desktop-player-head h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin: 0;
+  font-size: clamp(16px, 2vw, 23px);
+  font-weight: 560;
+}
+.desktop-screen {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  background: #040407;
+}
+.desktop-video {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  display: block;
+  object-fit: contain;
+  cursor: pointer;
+}
+.desktop-player-controls {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 1;
+  display: grid;
+  gap: 10px;
+  padding: 12px clamp(14px, 3vw, 44px) 19px;
+  border-top: 1px solid #dfcaf51c;
+  background: linear-gradient(0deg, #11131ef7 30%, #11131ed9 80%, #11131eb8);
+}
+.desktop-player-message {
+  margin: 0;
+  color: #d5c5e5;
+  font-size: 12px;
+}
+.desktop-player-message:empty { display: none; }
+.desktop-time-row, .desktop-transport {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.desktop-time-row {
+  font-size: 11px;
+  color: #d5c5e5;
+  font-variant-numeric: tabular-nums;
+}
+.desktop-timeline-track { flex: 1; position: relative; min-width: 0; }
+.desktop-timeline, .desktop-volume input { accent-color: #cbb0ed; cursor: pointer; }
+.desktop-timeline { width: 100%; margin: 0; }
+.desktop-player .button, .desktop-player summary {
+  min-height: 36px;
+  padding: 8px 13px;
+  font-size: 12px;
+}
+.desktop-player .primary { box-shadow: none; }
+.desktop-transport { flex-wrap: wrap; }
+.desktop-volume {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #cdc4dd;
+}
+.desktop-volume input { width: clamp(60px, 9vw, 140px); }
+.desktop-player-settings { position: relative; }
+.desktop-player-settings summary { cursor: pointer; list-style: none; }
+.desktop-track-settings {
+  position: absolute;
+  bottom: calc(100% + 18px);
+  left: 0;
+  width: min(330px, 83vw);
+  max-height: 65vh;
+  overflow: auto;
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 15px;
+  border: 1px solid #d6c2f140;
+  background: #1c1d2f;
+  box-shadow: 0 16px 42px #0009;
+}
+.desktop-track-settings label {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  color: #d8cde8;
+  font-size: 12px;
+}
+.desktop-track-settings input, .desktop-track-settings select {
+  min-width: 0;
+  width: 100%;
+  padding: 7px;
+  border: 1px solid #ddd0f339;
+  border-radius: 8px;
+  background: #121522;
+  color: #f0e6fa;
+}
+.desktop-preview {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%);
+  z-index: 2;
+  width: 164px;
+  padding: 5px;
+  border: 1px solid #d6c2f140;
+  border-radius: 10px;
+  background: #171927;
+  box-shadow: 0 10px 32px #000a;
+  text-align: center;
+  pointer-events: none;
+}
+.desktop-preview img { display: block; width: 100%; border-radius: 5px; margin-bottom: 4px; }
+.desktop-up-next {
+  position: absolute;
+  bottom: clamp(110px, 19vh, 180px);
+  right: 20px;
+  max-width: min(400px, 85vw);
+  padding: 13px;
+  border: 1px solid #d6c2f140;
+  border-radius: 14px;
+  background: #1c1d2f;
+}
+.desktop-up-next p { margin-top: 0; }
+.desktop-player.controls-hidden { cursor: none; }
+.desktop-player.controls-hidden .desktop-player-head,
+.desktop-player.controls-hidden .desktop-player-controls { visibility: hidden; opacity: 0; pointer-events: none; }
+.desktop-player.controls-hidden canvas { cursor: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .desktop-player-head, .desktop-player-controls { transition: opacity .2s ease, visibility .2s; }
+}
+@media (max-width: 640px) {
+  .desktop-track-settings { left: auto; right: 0; }
+  .desktop-transport { gap: 6px; }
+  .desktop-volume { margin-left: 0; }
+}

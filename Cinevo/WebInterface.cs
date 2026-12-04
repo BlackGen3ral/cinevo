@@ -33,7 +33,7 @@ public partial class MainWindow
                     {
                         revision = webRevision, status = Status.Text, scanning = scan != null,
                         canUpdate = Updater.IsInstalled, update = updateProgress, updateRequested = installRequested
-                    }).Task,ReadSeasonPosterAsync,ReadBackdropAsync,ReadProfilePhotoAsync);
+                    }).Task,ReadSeasonPosterAsync,ReadBackdropAsync,ReadProfilePhotoAsync,WriteDesktopFramesAsync,DesktopPreviewAsync);
                 try { await server.StartAsync(lifetime.Token); }
                 catch { server.Stop(); throw; }
                 if (closed) { server.Stop(); return; }
@@ -228,7 +228,7 @@ public partial class MainWindow
             hasDownloadOptions = movie.PortalId.Length > 0,
             hasCover = movie.Cover.Length > 0 || movie.PortalCoverUrl.Length > 0,
             canFindCover = library.AutoCovers,
-            coverVersion = HashCode.Combine(movie.Cover, movie.PortalCoverUrl)
+            coverVersion = HashCode.Combine(movie.Cover, movie.PortalCoverUrl, coverRepairs.GetValueOrDefault(movie))
         };
     }
 
@@ -236,31 +236,38 @@ public partial class MainWindow
 
     private sealed record CoverRequest(string LocalPath, string PortalId, string Source, string Title, string Year, string? TmdbRoute, bool Series, bool Lookup);
 
+    private static CoverRequest CoverRequestFor(Movie movie, bool lookup)
+    {
+        var kind = ImportedTitle.Describe(movie);
+        var (title, year) = MetadataTitle(movie);
+        return new(movie.Cover, movie.PortalId, movie.PortalCoverUrl,
+            kind.Type == "series" ? kind.Series : title, year,
+            TmdbClient.RouteFromUrl(movie.TmdbUrl) ?? TmdbClient.RouteFromUrl(movie.SourceUrl),
+            kind.Type == "series", lookup);
+    }
+
+    private static string FallbackCoverPath(CoverRequest cover) =>
+        CoverCachePath(CoverService.Normalize(cover.Title) + "|" + cover.Year, $"lookup:{cover.Series}:{cover.TmdbRoute}:{cover.Source}");
+
     private async Task<byte[]?> ReadWebCoverAsync(string id, bool lookup = false)
     {
         var cover = await Dispatcher.InvokeAsync(() =>
         {
             if (!webMovies.TryGetValue(id, out var movie) || !library.Movies.Contains(movie)) return null;
-            var kind = ImportedTitle.Describe(movie);
-            var (title, year) = MetadataTitle(movie);
-            return new CoverRequest(movie.Cover, movie.PortalId, movie.PortalCoverUrl,
-                kind.Type == "series" ? kind.Series : title, year,
-                TmdbClient.RouteFromUrl(movie.TmdbUrl) ?? TmdbClient.RouteFromUrl(movie.SourceUrl),
-                kind.Type == "series", lookup && library.AutoCovers);
+            return CoverRequestFor(movie, lookup && library.AutoCovers);
         });
         if (cover == null) return null;
         var local = await ReadCoverFileAsync(cover.LocalPath).ConfigureAwait(false);
         if (local != null) return local;
-        var fallback = CoverCachePath(CoverService.Normalize(cover.Title) + "|" + cover.Year,
-            $"lookup:{cover.Series}:{cover.TmdbRoute}:{cover.Source}");
-        if (cover.Lookup && await ReadCoverFileAsync(fallback).ConfigureAwait(false) is { } previous)
+        var fallback = FallbackCoverPath(cover);
+        if (lookup && await ReadCoverFileAsync(fallback).ConfigureAwait(false) is { } previous)
         {
             PortalCoverCache.Touch(fallback);
             return previous;
         }
 
-        var image = await ReadImportedCoverAsync(cover).ConfigureAwait(false);
-        return image ?? (cover.Lookup ? await FindLibraryCoverAsync(cover, fallback).ConfigureAwait(false) : null);
+        var image = await ReadImportedCoverAsync(cover, lifetime.Token).ConfigureAwait(false);
+        return image ?? (cover.Lookup ? await FindLibraryCoverAsync(cover, fallback, lifetime.Token).ConfigureAwait(false) : null);
     }
 
     private static string CoverCachePath(string identity, string source)
@@ -269,13 +276,18 @@ public partial class MainWindow
         return Path.Combine(Library.DataDirectory, "covers", $"portal-{(identity.Length == 64 && identity.All(Uri.IsHexDigit) ? identity : Hash(identity))}-{Hash(source)}.img");
     }
 
-    private async Task<byte[]?> ReadImportedCoverAsync(CoverRequest cover)
+    private static string? SourceCoverPath(CoverRequest cover)
     {
         var hasSource = RemoteFiles.IsPublicHttps(cover.Source);
         var hasPortalId = cover.PortalId.Length == 64 && cover.PortalId.All(Uri.IsHexDigit);
-        if (!hasSource && !hasPortalId) return null;
-        var cache = CoverCachePath(hasPortalId ? cover.PortalId : cover.Source, cover.Source);
-        await portalCoverSlots.WaitAsync(lifetime.Token).ConfigureAwait(false);
+        return hasSource || hasPortalId ? CoverCachePath(hasPortalId ? cover.PortalId : cover.Source, cover.Source) : null;
+    }
+
+    private async Task<byte[]?> ReadImportedCoverAsync(CoverRequest cover, CancellationToken token)
+    {
+        var cache = SourceCoverPath(cover);
+        if (cache == null) return null;
+        await portalCoverSlots.WaitAsync(token).ConfigureAwait(false);
         try
         {
             var cached = await ReadCoverFileAsync(cache).ConfigureAwait(false);
@@ -285,17 +297,17 @@ public partial class MainWindow
                 return cached;
             }
             byte[]? image = null;
-            if (hasSource)
+            if (RemoteFiles.IsPublicHttps(cover.Source))
             {
-                try { image = await PortalService.FetchSourceCoverAsync(cover.Source, lifetime.Token).ConfigureAwait(false); }
-                catch (Exception ex) when (!lifetime.IsCancellationRequested && IsCoverFailure(ex)) { }
+                try { image = await PortalService.FetchSourceCoverAsync(cover.Source, token).ConfigureAwait(false); }
+                catch (Exception ex) when (!token.IsCancellationRequested && IsCoverFailure(ex)) { }
             }
-            if (image == null && hasPortalId && PortalService.LoadConnection() is { } connection)
-                image = await PortalService.FetchCoverAsync(connection, cover.PortalId, lifetime.Token).ConfigureAwait(false);
-            if (image != null) await PortalCoverCache.StoreAsync(cache, image, lifetime.Token).ConfigureAwait(false);
+            if (image == null && cover.PortalId.Length == 64 && cover.PortalId.All(Uri.IsHexDigit) && PortalService.LoadConnection() is { } connection)
+                image = await PortalService.FetchCoverAsync(connection, cover.PortalId, token).ConfigureAwait(false);
+            if (image != null) await PortalCoverCache.StoreAsync(cache, image, token).ConfigureAwait(false);
             return image;
         }
-        catch (Exception ex) when (IsCoverFailure(ex))
+        catch (Exception ex) when (!token.IsCancellationRequested && IsCoverFailure(ex))
         {
             return null;
         }
@@ -309,20 +321,20 @@ public partial class MainWindow
     private readonly SemaphoreSlim libraryCoverSlots = new(2);
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTime> missedLibraryCovers = new();
 
-    private async Task<byte[]?> FindLibraryCoverAsync(CoverRequest cover, string cache)
+    private async Task<byte[]?> FindLibraryCoverAsync(CoverRequest cover, string cache, CancellationToken token, bool retry = false)
     {
         if (string.IsNullOrWhiteSpace(cover.Title)) return null;
-        await libraryCoverSlots.WaitAsync(lifetime.Token).ConfigureAwait(false);
+        await libraryCoverSlots.WaitAsync(token).ConfigureAwait(false);
         try
         {
             if (await ReadCoverFileAsync(cache).ConfigureAwait(false) is { } cached) return cached;
-            if (missedLibraryCovers.TryGetValue(cache, out var tried) && DateTime.UtcNow - tried < TimeSpan.FromMinutes(15))
+            if (!retry && missedLibraryCovers.TryGetValue(cache, out var tried) && DateTime.UtcNow - tried < TimeSpan.FromMinutes(15))
                 return null;
             if (missedLibraryCovers.Count >= 512) missedLibraryCovers.Clear();
             missedLibraryCovers[cache] = DateTime.UtcNow;
 
             byte[]? image = null;
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             timeout.CancelAfter(TimeSpan.FromSeconds(18));
             try
             {
@@ -337,7 +349,7 @@ public partial class MainWindow
                         image = await PortalService.FetchSourceCoverAsync(url, timeout.Token).ConfigureAwait(false);
                 }
             }
-            catch (Exception ex) when (!lifetime.IsCancellationRequested && IsCoverFailure(ex)) { }
+            catch (Exception ex) when (!token.IsCancellationRequested && IsCoverFailure(ex)) { }
 
             if (image == null && !timeout.IsCancellationRequested)
             {
@@ -346,10 +358,10 @@ public partial class MainWindow
                     image = await PortalService.FetchSourceCoverAsync(match.ImageUrl, timeout.Token).ConfigureAwait(false);
             }
             if (image != null)
-                await PortalCoverCache.StoreAsync(cache, image, lifetime.Token).ConfigureAwait(false);
+                await PortalCoverCache.StoreAsync(cache, image, token).ConfigureAwait(false);
             return image;
         }
-        catch (Exception ex) when (IsCoverFailure(ex)) { return null; }
+        catch (Exception ex) when (!token.IsCancellationRequested && IsCoverFailure(ex)) { return null; }
         finally { libraryCoverSlots.Release(); }
     }
 
@@ -372,6 +384,16 @@ public partial class MainWindow
     private bool webImporting;
     private async Task<object?> DispatchWebActionAsync(WebAction command)
     {
+        if (command.Name.StartsWith("player-", StringComparison.Ordinal))
+            return await DesktopPlayerActionAsync(command);
+        if (command.Name.StartsWith("cover-batch-", StringComparison.Ordinal))
+            return CoverBatchAction(command);
+        if (command.Name == "play")
+        {
+            if (command.Id == null || !webMovies.TryGetValue(command.Id, out var selected) || !library.Movies.Contains(selected))
+                throw new InvalidDataException("O título não está mais disponível.");
+            return await StartDesktopPlaybackAsync(selected);
+        }
         if (command.Name == "import-checkpoints")
             return library.ImportCheckpoints.OrderByDescending(item => item.Updated).ToArray();
         if (command.Name == "movie-sources")
@@ -543,11 +565,6 @@ public partial class MainWindow
             throw new InvalidDataException("O título não está mais disponível.");
         switch (command.Name)
         {
-            case "play":
-                if (movie.IsOnline && !movie.HasLocalFile && !RemoteFiles.IsPublicHttps(movie.StreamUrl))
-                    throw new InvalidDataException("Este título precisa de um vídeo direto ou de um arquivo no PC para ser reproduzido.");
-                await RunWebDialogAsync(() => Play(movie));
-                return;
             case "details": RunWebDialog(() => ShowMovieDetails(movie)); return;
             case "add-to-library": AddImportedMovie(movie); return;
             case "remove-movie": RemoveFromLibrary(movie); return;
@@ -564,14 +581,6 @@ public partial class MainWindow
         if (webDialogOpen) return;
         webDialogOpen = true;
         try { show(); }
-        finally { webDialogOpen = false; }
-    }
-
-    private async Task RunWebDialogAsync(Func<Task> show)
-    {
-        if (webDialogOpen) return;
-        webDialogOpen = true;
-        try { await show(); }
         finally { webDialogOpen = false; }
     }
 

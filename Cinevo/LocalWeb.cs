@@ -14,7 +14,9 @@ using Microsoft.Extensions.Logging;
 namespace Cinevo;
 
 internal sealed class LocalWeb(Func<string, string, int, int, string?, string?, Task<object>> catalog, Func<WebAction, Task<object?>> action,
-    Func<string, bool, Task<byte[]?>> cover, Func<Task<object>> status,Func<string,Task<byte[]?>>? seasonCover=null,Func<string,Task<byte[]?>>? backdrop=null,Func<string,Task<byte[]?>>? avatar=null)
+    Func<string, bool, Task<byte[]?>> cover, Func<Task<object>> status,Func<string,Task<byte[]?>>? seasonCover=null,Func<string,Task<byte[]?>>? backdrop=null,Func<string,Task<byte[]?>>? avatar=null,
+    Func<string, Stream, CancellationToken, Task<bool>>? frames=null,
+    Func<string, long, CancellationToken, Task<byte[]?>>? preview=null)
 {
     private readonly string key = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
     private WebApplication? app;
@@ -64,6 +66,9 @@ internal sealed class LocalWeb(Func<string, string, int, int, string?, string?, 
         MapAsset("/experience.css", "experience.css", "text/css; charset=utf-8");
         MapAsset("/trailers.js", "trailers.js", "application/javascript; charset=utf-8");
         MapAsset("/library.js", "library.js", "application/javascript; charset=utf-8");
+        MapAsset("/desktop-player.js", "desktop-player.js", "application/javascript; charset=utf-8");
+        MapAsset("/desktop-frames.js", "desktop-frames.js", "application/javascript; charset=utf-8");
+        MapAsset("/desktop-player.css", "desktop-player.css", "text/css; charset=utf-8");
         MapAsset("/downloads.css", "downloads.css", "text/css; charset=utf-8");
         MapAsset("/navigation.css", "navigation.css", "text/css; charset=utf-8");
         MapAsset("/navigation.js", "navigation.js", "application/javascript; charset=utf-8");
@@ -98,6 +103,20 @@ internal sealed class LocalWeb(Func<string, string, int, int, string?, string?, 
         app.MapGet("/api/season-cover/{id}",async(string id)=>seasonCover!=null&&await seasonCover(id) is {} bytes?Results.Bytes(bytes,ImageType(bytes)):Results.NotFound());
         app.MapGet("/api/cover/{id}", async (string id, bool? lookup) =>
             await cover(id, lookup == true) is { } data ? Results.Bytes(data, ImageType(data)) : Results.NotFound());
+        app.MapGet("/api/player/frames/{id}", async (string id, HttpContext context) =>
+        {
+            context.Response.ContentType = "application/octet-stream";
+            try
+            {
+                if (frames == null || !await frames(id, context.Response.Body, context.RequestAborted))
+                    context.Response.StatusCode = 404;
+            }
+            catch (OperationCanceledException) { }
+            catch (IOException) { }
+        });
+        app.MapGet("/api/player/preview/{id}", async (string id, long position, HttpContext context) =>
+            preview != null && await preview(id, position, context.RequestAborted) is { } data
+                ? Results.Bytes(data, "image/jpeg") : Results.NotFound());
         app.MapPost("/api/action", async (HttpContext context) =>
         {
             if (context.Request.Headers.Origin != origin || !context.Request.HasJsonContentType()) return Results.StatusCode(403);

@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="/navigation.css">
   <link rel="stylesheet" href="/downloads.css">
   <link rel="stylesheet" href="/experience.css">
+  <link rel="stylesheet" href="/desktop-player.css">
   <script src="/cinevo.js" defer></script>
   <script src="/settings.js" defer></script>
   <script src="/downloads.js" defer></script>
@@ -27,6 +28,8 @@
   <script src="/navigation.js" defer></script>
   <script src="/trailers.js" defer></script>
   <script src="/library.js" defer></script>
+  <script src="/desktop-frames.js" defer></script>
+  <script src="/desktop-player.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Ir para o conteúdo</a>
@@ -144,7 +147,7 @@
     </section>
     <p id="settings-status" role="status"></p>
   </dialog>
-  <dialog id="news-dialog" aria-labelledby="news-title"><div class="settings-heading"><div><h2 id="news-title">Novidades</h2><p>Histórico de atualizações do Cinevo.</p></div><button id="news-close" class="button secondary">Fechar</button></div><div class="settings-tabs" role="tablist" aria-label="Atualizações"><button id="news-current-tab" role="tab" aria-selected="true" aria-controls="news-current">Novidades desta versão</button><button id="news-history-tab" role="tab" aria-selected="false" aria-controls="news-archive">Histórico</button></div><section id="news-current" role="tabpanel" aria-labelledby="news-current-tab" class="settings-card"><h3>Cinevo 0.1.54 · Beta</h3><ul><li>Minha biblioteca separa Filmes e Séries. O filtro Importados mostra os títulos já trazidos de outras fontes e pode ser combinado com os filtros de tipo.</li><li>Filmes com vídeo disponível têm o botão Assistir no cartão. Séries oferecem reprodução por episódio, em ordem de temporada.</li><li>A ficha de um título importado permite vincular um vídeo que já está no PC. Downloads diretos concluídos e torrents com um único vídeo e origem identificada ficam disponíveis na biblioteca.</li><li>Capas ausentes na biblioteca são buscadas ao exibir os cartões, com consulta aos metadados e cache de tamanho limitado.</li></ul></section><section id="news-archive" role="tabpanel" aria-labelledby="news-history-tab" hidden><div id="news-history"></div><p id="news-status" role="status"></p><button id="news-more" class="button secondary">Carregar histórico</button></section></dialog>
+  <dialog id="news-dialog" aria-labelledby="news-title"><div class="settings-heading"><div><h2 id="news-title">Novidades</h2><p>Histórico de atualizações do Cinevo.</p></div><button id="news-close" class="button secondary">Fechar</button></div><div class="settings-tabs" role="tablist" aria-label="Atualizações"><button id="news-current-tab" role="tab" aria-selected="true" aria-controls="news-current">Novidades desta versão</button><button id="news-history-tab" role="tab" aria-selected="false" aria-controls="news-archive">Histórico</button></div><section id="news-current" role="tabpanel" aria-labelledby="news-current-tab" class="settings-card"><h3>Cinevo 0.1.55 · Beta</h3><ul><li>Minha biblioteca ganhou Buscar capas faltantes. A janela mostra o andamento, as capas recuperadas e os títulos sem resultado. A busca pode ser cancelada.</li><li>Assistir abre o player dentro da interface do Cinevo, com linha do tempo, prévias, tela cheia, volume e um painel separado de áudio e legendas.</li><li>O player integrado usa o LibVLC, salva o ponto de reprodução e mantém a seleção de faixas, o ajuste de legenda e o próximo episódio. A imagem no player integrado vai até 1080p.</li></ul></section><section id="news-archive" role="tabpanel" aria-labelledby="news-history-tab" hidden><div id="news-history"></div><p id="news-status" role="status"></p><button id="news-more" class="button secondary">Carregar histórico</button></section></dialog>
   <dialog id="clear-dialog" aria-labelledby="clear-title">
     <h2 id="clear-title">Limpar biblioteca?</h2>
     <p>Todos os filmes saem da biblioteca e as pastas são desvinculadas. Os arquivos continuam no PC. Os títulos online voltam para <strong>Filmes importados</strong>.</p>

@@ -149,7 +149,7 @@ public partial class MainWindow
         catch (ArgumentException) { return null; }
     }
 
-    private async Task PlayTorrentAsync(string hash, int index)
+    private async Task<object> PlayTorrentAsync(string hash, int index)
     {
         var torrent = await FinishedTransferAsync(hash, lifetime.Token);
         var files = await GetTorrentClient().FilesAsync(hash, lifetime.Token);
@@ -173,7 +173,7 @@ public partial class MainWindow
             movie = library.Movies.First(item => item.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
             Refresh();
         }
-        await RunWebDialogAsync(() => Play(movie));
+        return await StartDesktopPlaybackAsync(movie);
     }
 
     private async Task<object?> TorrentActionAsync(WebAction command)
@@ -240,7 +240,7 @@ public partial class MainWindow
                 var videos = await CompletedVideosAsync(hash, lifetime.Token);
                 return videos.Select(file => new { file.Index, name = Path.GetFileName(file.Name), file.Size });
             case "torrent-play":
-                if (int.TryParse(command.Address, out var index)) { await PlayTorrentAsync(hash, index); return null; }
+                if (int.TryParse(command.Address, out var index)) return await PlayTorrentAsync(hash, index);
                 break;
         }
         throw new InvalidDataException("Ação de download inválida.");

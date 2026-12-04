@@ -61,3 +61,10 @@
   font: 11px/1.5 "Segoe UI", sans-serif;
   color: #b4bdd4;
 }
+
+.cover-batch-dialog { width: min(560px, 94vw); }
+.cover-batch-progress { position: static; width: 100%; height: 12px; accent-color: #c9a6ec; margin: 12px 0; }
+.cover-batch-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin: 8px 0 20px; }
+.cover-batch-figures div { border: 1px solid #d9c8ed29; padding: 12px; border-radius: 12px; background: #dbc8f40b; }
+.cover-batch-figures strong { display: block; color: #eedcff; font-size: 22px; }
+.cover-batch-figures span { color: #beb4cf; font-size: 11px; }

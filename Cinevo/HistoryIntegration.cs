@@ -23,7 +23,7 @@ public partial class MainWindow
  {
   var profile=CheckViewer(viewer??library.ActiveViewer);Viewers.Capture(library);WatchJournal.Capture(library);
   if(command.Name=="history-mark"){
-   if(profile==library.ActiveViewer&&OwnedWindows.OfType<PlayerWindow>().Any())throw new InvalidDataException("Feche o player antes de alterar o acompanhamento deste perfil.");
+   if(profile==library.ActiveViewer&&(desktopPlayback!=null||OwnedWindows.OfType<PlayerWindow>().Any()))throw new InvalidDataException("Feche o player antes de alterar o acompanhamento deste perfil.");
    if(command.Id==null||!WatchJournal.Book(library,profile).TryGetValue(command.Id,out var entry))throw new InvalidDataException("Título indisponível no histórico deste perfil.");
    var status=command.Address??"";if(status is not ("watching" or "completed" or "dropped"))throw new InvalidDataException("Escolha um estado válido.");
    var bookCopy=JsonSerializer.Serialize(WatchJournal.Book(library,profile));var movies=library.Movies.Where(m=>(!m.ImportedOnly||m.HistoryId!=null)&&WatchJournal.Key(m)==entry.Id).ToArray();var previous=movies.ToDictionary(m=>m,m=>Viewers.Get(m,profile,library.ActiveViewer));

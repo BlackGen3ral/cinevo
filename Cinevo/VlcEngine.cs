@@ -1,17 +1,18 @@
 using System.Runtime.InteropServices;
 namespace Cinevo;
-public sealed class VlcEngine : IDisposable
+public sealed partial class VlcEngine : IDisposable
 {
     private static bool configured;
     private static readonly object configurationGate=new();
     private FrameCapture? capture;
     private IntPtr instance;
     private IntPtr player;
-    public VlcEngine(string runtimeDirectory, bool headless = false, bool preview=false)
+    public VlcEngine(string runtimeDirectory, bool headless = false, bool preview=false, bool silent=false)
     {
         lock(configurationGate)Configure(runtimeDirectory);
         var args = new List<string> { "--no-video-title-show", "--no-osd", "--no-snapshot-preview", "--avcodec-hw=any", "--quiet", "--no-media-library" };
         if (headless) args.AddRange(["--vout=dummy", "--aout=dummy"]);
+        if (silent) args.Add("--aout=dummy");
         if(preview)args.AddRange(["--no-audio","--avcodec-hw=none","--no-sub-autodetect-file","--no-spu"]);
         var values = args.Select(Marshal.StringToCoTaskMemUTF8).ToArray();
         var argv = Marshal.AllocHGlobal(IntPtr.Size * values.Length);
@@ -34,7 +35,7 @@ public sealed class VlcEngine : IDisposable
         var remote = Uri.TryCreate(path,UriKind.Absolute,out var uri) && uri.Scheme=="https";
         var media = remote ? Native.libvlc_media_new_location(instance,path) : Native.libvlc_media_new_path(instance, path);
         if (media == IntPtr.Zero) throw new InvalidOperationException("Não foi possível abrir o arquivo de vídeo.");
-        try { Native.libvlc_media_player_set_media(player, media); if(capture==null)Native.libvlc_media_player_set_hwnd(player, hwnd); Native.libvlc_video_set_mouse_input(player, 0); Native.libvlc_video_set_key_input(player, 0); if (Native.libvlc_media_player_play(player) != 0) throw new InvalidOperationException("O vídeo não pôde ser iniciado."); }
+        try { Native.libvlc_media_player_set_media(player, media); if(capture==null&&display==null)Native.libvlc_media_player_set_hwnd(player, hwnd); Native.libvlc_video_set_mouse_input(player, 0); Native.libvlc_video_set_key_input(player, 0); if (Native.libvlc_media_player_play(player) != 0) throw new InvalidOperationException("O vídeo não pôde ser iniciado."); }
         finally { Native.libvlc_media_release(media); }
     }
     public int State => player == IntPtr.Zero ? 5 : Native.libvlc_media_player_get_state(player);
@@ -86,7 +87,7 @@ public sealed class VlcEngine : IDisposable
     }
     public void Dispose() { if (player != IntPtr.Zero) { Native.libvlc_media_player_stop(player); Native.libvlc_media_player_release(player); player = IntPtr.Zero; } if (instance != IntPtr.Zero) { Native.libvlc_release(instance); instance = IntPtr.Zero; } capture?.Dispose();capture=null; }
     [StructLayout(LayoutKind.Sequential)] private struct TrackDescription { public int Id; public IntPtr Name; public IntPtr Next; }
-    private static class Native
+    private static partial class Native
     {
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] internal delegate IntPtr LockCallback(IntPtr opaque,IntPtr planes);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] internal delegate void UnlockCallback(IntPtr opaque,IntPtr picture,IntPtr planes);

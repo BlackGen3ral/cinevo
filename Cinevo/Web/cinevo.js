@@ -57,6 +57,10 @@ async function send(name, id, trigger) {
   if (name === 'settings' || name === 'tmdb-settings') return openSettings(name === 'tmdb-settings' ? 'tmdb' : 'general');
   if (trigger) trigger.disabled = true;
   try {
+    if (name === 'play') {
+      await transferAction('play', id);
+      return;
+    }
     await request('/api/action', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -74,7 +78,7 @@ async function send(name, id, trigger) {
 }
 
 function poster(movie, className) {
-  const lookup = state.section === 'library' && movie.canFindCover;
+  const lookup = state.section === 'library';
   if (!movie.hasCover && !lookup) return null;
   const image = node('img', className);
   image.alt = '';

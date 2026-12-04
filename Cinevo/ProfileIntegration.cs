@@ -17,7 +17,7 @@ public partial class MainWindow
             }
             return ProfilesInfo();
         }
-        if(accountBusy||OwnedWindows.OfType<PlayerWindow>().Any())throw new InvalidDataException("Aguarde a sincronização ou feche o player antes de trocar o perfil do PC.");
+        if(accountBusy||desktopPlayback!=null||changingPlayback||OwnedWindows.OfType<PlayerWindow>().Any())throw new InvalidDataException("Aguarde a sincronização ou feche o player antes de trocar o perfil do PC.");
         if(command.Name=="profile-add"){
             var name=command.Address?.Trim()??"";if(name.Length is <1 or >24||library.Profiles.Count>=8)throw new InvalidDataException("Use até 24 caracteres. São permitidos 8 perfis.");
             var added=new ViewerProfile(Guid.NewGuid().ToString("N"),name);library.Profiles.Add(added);

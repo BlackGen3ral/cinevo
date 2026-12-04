@@ -6,6 +6,22 @@ try
 {
     var video = Path.Combine(root, "Vídeo de teste.avi");
     CreateAvi(video);
+    using (var frames = new BrowserFrames())
+    using (var embedded = new VlcEngine(args[0], silent: true))
+    using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10)))
+    {
+        embedded.UseBrowserFrames(frames);
+        embedded.Open(video, IntPtr.Zero);
+        if (!frames.BeginReading()) throw new Exception("O player interno não abriu o fluxo.");
+        using var output = new FirstFrameStream(timeout);
+        try { await frames.WriteAsync(output, timeout.Token); }
+        catch (OperationCanceledException) { }
+        var frame = output.ToArray();
+        if (frame.Length < 24 || BitConverter.ToInt32(frame, 0) != 160 || BitConverter.ToInt32(frame, 4) != 96 ||
+            frame.AsSpan(24).ToArray().Distinct().Count() < 16)
+            throw new Exception("O fluxo integrado não entregou um quadro de vídeo válido.");
+        Console.WriteLine("PASS: LibVLC enviou um quadro de vídeo real para o player integrado.");
+    }
     using var player = new VlcEngine(args[0], true);
     player.Open(video, IntPtr.Zero);
     for (var i = 0; i < 100 && (player.State != 3 || player.Time < 400); i++) { if (player.State == 7) throw new Exception("Falha ao decodificar o AVI"); Thread.Sleep(100); }
@@ -48,4 +64,13 @@ static void CreateAvi(string path)
     var movi = Begin("LIST", "movi"); var moviStart = writer.BaseStream.Position - 4; var indexes = new List<(int Offset,int Size)>();
     for (var frame = 0; frame < frames; frame++) { var offset = (int)(writer.BaseStream.Position - moviStart); var chunk = Begin("00db"); var pixels = new byte[frameSize]; for(var y=0;y<height;y++) for(var x=0;x<width;x++) { var i=(y*width+x)*3; pixels[i]=(byte)(frame*2); pixels[i+1]=(byte)(x*255/width); pixels[i+2]=(byte)(y*255/height); } writer.Write(pixels); End(chunk); indexes.Add((offset,frameSize)); }
     End(movi); var idx = Begin("idx1"); foreach(var item in indexes) { Four("00db"); writer.Write(16); writer.Write(item.Offset); writer.Write(item.Size); } End(idx); End(riff);
+}
+
+sealed class FirstFrameStream(CancellationTokenSource stop) : MemoryStream
+{
+    public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+    {
+        await base.WriteAsync(buffer, cancellationToken);
+        stop.Cancel();
+    }
 }
