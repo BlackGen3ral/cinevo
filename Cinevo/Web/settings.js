@@ -167,6 +167,7 @@ function releaseIcon(text) {
   for(const d of paths){const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',d);svg.append(path);}holder.append(svg);return holder;
 }
 for(const item of document.querySelectorAll('#news-current li')){const text=item.textContent;item.replaceChildren(releaseIcon(text),node('span','',text));}
+$('.news-mark').replaceWith(releaseIcon('Novidades'));
 function releaseSections(notes) {
   const groups = new Map();
   let category = '';
@@ -211,16 +212,26 @@ async function loadHistory() {
     const releases = await transferAction('settings-history', null, String(historyPage));
     for (const release of releases) {
       if (!release.url?.startsWith('https://github.com/BlackGen3ral/cinevo/releases/')) continue;
-      const item = node('article', 'settings-card release-note');
+      const item = node('details', 'release-note');
+      item.open = !$('#news-history').childElementCount;
+      const summary = node('summary', 'release-heading');
+      summary.append(node('span', 'release-name', release.title || release.tag));
+      if (release.date && Number.isFinite(Date.parse(release.date))) {
+        const date = node('time', '', new Date(release.date).toLocaleDateString('pt-BR'));
+        date.dateTime = release.date;
+        summary.append(date);
+      }
       const link = node('a', '', release.title || release.tag);
       link.href = release.url;
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
-      const title = node('h3');
-      title.append(link);
-      item.append(title);
-      if (release.date) item.append(node('time', '', new Date(release.date).toLocaleDateString('pt-BR')));
-      item.append(...releaseSections(release.notes || ''));
+      link.textContent = 'Ver no GitHub ↗';
+      link.className = 'release-link';
+      const groups = node('div', 'news-groups');
+      groups.append(...releaseSections(release.notes || ''));
+      const body = node('div', 'release-body');
+      body.append(groups, link);
+      item.append(summary, body);
       $('#news-history').append(item);
     }
     historyPage++;
@@ -231,19 +242,40 @@ async function loadHistory() {
   finally { historyLoading = false; $('#news-more').disabled = false; }
 }
 async function openNews() {
-  if (!$('#news-dialog').open) $('#news-dialog').showModal();
+  if (!$('#news-dialog').open) {
+    selectNewsTab(false);
+    $('#news-dialog').showModal();
+  }
   transferAction('settings-news-seen').catch(() => {});
-  selectNewsTab(false);
 }
+let newsMotion;
 function selectNewsTab(history) {
-  $('#news-current').hidden = history;
-  $('#news-archive').hidden = !history;
-  $('#news-current-tab').setAttribute('aria-selected', !history);
-  $('#news-history-tab').setAttribute('aria-selected', history);
+  const current = $('#news-current');
+  const archive = $('#news-archive');
+  const panel = history ? archive : current;
+  if (panel.hidden && $('#news-dialog').open && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    newsMotion?.cancel();
+    newsMotion = panel.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'translateY(0)' }],
+      { duration: 240, easing: 'cubic-bezier(.2,.75,.23,1)' });
+  }
+  current.hidden = history;
+  archive.hidden = !history;
+  const currentTab = $('#news-current-tab');
+  const historyTab = $('#news-history-tab');
+  currentTab.setAttribute('aria-selected', !history);
+  historyTab.setAttribute('aria-selected', history);
   if (history && historyPage === 1) loadHistory();
 }
 $('#news-current-tab').onclick = () => selectNewsTab(false);
 $('#news-history-tab').onclick = () => selectNewsTab(true);
+$('#news-dialog .news-tabs').addEventListener('keydown', event => {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key) ||
+      document.documentElement.classList.contains('tv-mode')) return;
+  event.preventDefault();
+  const history = event.key === 'End' || event.key !== 'Home' && event.target.id === 'news-current-tab';
+  selectNewsTab(history);
+  $(history ? '#news-history-tab' : '#news-current-tab').focus();
+});
 $('#open-news').onclick = openNews;
 $('#settings-news').onclick = () => { $('#settings-dialog').close(); openNews(); };
 $('#news-close').onclick = () => $('#news-dialog').close();

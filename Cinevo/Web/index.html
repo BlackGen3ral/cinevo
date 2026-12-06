@@ -162,7 +162,36 @@
     </section>
     <p id="settings-status" role="status"></p>
   </dialog>
-  <dialog id="news-dialog" aria-labelledby="news-title"><div class="settings-heading"><div><h2 id="news-title">Novidades</h2><p>Histórico de atualizações do Cinevo.</p></div><button id="news-close" class="button secondary">Fechar</button></div><div class="settings-tabs" role="tablist" aria-label="Atualizações"><button id="news-current-tab" role="tab" aria-selected="true" aria-controls="news-current">Novidades desta versão</button><button id="news-history-tab" role="tab" aria-selected="false" aria-controls="news-archive">Histórico</button></div><section id="news-current" role="tabpanel" aria-labelledby="news-current-tab" class="settings-card"><h3>Cinevo 0.1.67 · Beta</h3><section class="news-category" data-kind="added"><h4>Recursos adicionados</h4><ul><li>O Cinevo salva o título original identificado pelo TMDB no catálogo importado. Depois, você pode pesquisar pelos dois nomes offline.</li><li>A aba Novidades e o histórico agrupam os recursos adicionados e as correções de bugs das versões com notas categorizadas.</li></ul></section><section class="news-category" data-kind="fixed"><h4>Correções de bugs</h4><ul><li>Ao trocar a ficha do TMDB no editor, a busca deixa de usar o título original da ficha anterior.</li></ul></section></section><section id="news-archive" role="tabpanel" aria-labelledby="news-history-tab" hidden><div id="news-history"></div><p id="news-status" role="status"></p><button id="news-more" class="button secondary">Carregar histórico</button></section></dialog>
+  <dialog id="news-dialog" aria-labelledby="news-title">
+    <div class="news-header">
+      <div class="news-heading">
+        <span class="news-mark" aria-hidden="true"></span>
+        <h2 id="news-title">Novidades</h2>
+      </div>
+      <button id="news-close" class="button secondary">Fechar</button>
+    </div>
+    <div class="news-tabs settings-tabs" role="tablist" aria-label="Atualizações">
+      <button id="news-current-tab" role="tab" aria-selected="true" aria-controls="news-current">Versão atual</button>
+      <button id="news-history-tab" role="tab" aria-selected="false" aria-controls="news-archive">Histórico</button>
+    </div>
+    <section id="news-current" class="news-panel" role="tabpanel" aria-labelledby="news-current-tab">
+      <div class="news-release">
+        <h3>Cinevo 0.1.68</h3>
+        <span class="news-beta">Beta</span>
+      </div>
+      <div class="news-groups">
+        <section class="news-category" data-kind="added">
+          <h4>Recursos adicionados</h4>
+          <ul><li>Painel de novidades com cartões, transições suaves e histórico expansível por versão.</li></ul>
+        </section>
+      </div>
+    </section>
+    <section id="news-archive" class="news-panel" role="tabpanel" aria-labelledby="news-history-tab" hidden>
+      <div id="news-history"></div>
+      <p id="news-status" role="status"></p>
+      <button id="news-more" class="button secondary">Carregar histórico</button>
+    </section>
+  </dialog>
   <dialog id="clear-dialog" aria-labelledby="clear-title">
     <h2 id="clear-title">Limpar biblioteca?</h2>
     <p>Todos os filmes saem da biblioteca e as pastas são desvinculadas. Os arquivos continuam no PC. Os títulos online voltam para <strong>Filmes importados</strong>.</p>
