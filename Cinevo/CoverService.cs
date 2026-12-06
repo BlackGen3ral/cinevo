@@ -65,7 +65,7 @@ public sealed class CoverService : IDisposable
                 var name = page.GetProperty("title").GetString()!;
                 var text = page.TryGetProperty("extract", out var extract) ? extract.GetString() ?? "" : "";
                 var source = page.GetProperty("fullurl").GetString()!;
-                if (!Uri.TryCreate(source, UriKind.Absolute, out var sourceUri) || sourceUri.Scheme != "https" || !sourceUri.Host.EndsWith(".wikipedia.org", StringComparison.OrdinalIgnoreCase)) continue;
+                if (!IsWikiPage(source)) continue;
                 var entity = page.TryGetProperty("pageprops", out var props) && props.TryGetProperty("wikibase_item", out var item) ? item.GetString() ?? "" : "";
                 candidates.Add(new(name, imageUrl, source, text,
                     Score(includeWithoutPoster ? title : searchTitle, year, name, text, page.GetProperty("index").GetInt32(), series), entity));
@@ -101,6 +101,9 @@ public sealed class CoverService : IDisposable
         return null;
     }
     public static bool IsImageUrl(string url) => Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == "https" && (uri.Host.Equals("upload.wikimedia.org", StringComparison.OrdinalIgnoreCase) || uri.Host.Equals("thumb.wikimedia.org", StringComparison.OrdinalIgnoreCase));
+    internal static bool IsWikiPage(string url) => Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
+        uri.Scheme == "https" && uri.IsDefaultPort && uri.UserInfo.Length == 0 &&
+        uri.Host.EndsWith(".wikipedia.org", StringComparison.OrdinalIgnoreCase);
     public async Task<string> DownloadAsync(CoverCandidate candidate, string directory, CancellationToken token)
     {
         if (!IsImageUrl(candidate.ImageUrl)) throw new InvalidDataException("Origem de imagem inválida.");
@@ -108,6 +111,16 @@ public sealed class CoverService : IDisposable
         var name = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(candidate.ImageUrl))) + ".img";
         var path = System.IO.Path.Combine(directory, name);
         if (File.Exists(path)) return path;
+        var bytes = await FetchImageAsync(candidate, token);
+        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try { await File.WriteAllBytesAsync(temporary, bytes, token); File.Move(temporary, path, true); }
+        finally { if (File.Exists(temporary)) File.Delete(temporary); }
+        return path;
+    }
+
+    internal async Task<byte[]> FetchImageAsync(CoverCandidate candidate, CancellationToken token)
+    {
+        if (!IsImageUrl(candidate.ImageUrl)) throw new InvalidDataException("Origem de imagem inválida.");
         using var response = await http.GetAsync(candidate.ImageUrl, HttpCompletionOption.ResponseHeadersRead, token); response.EnsureSuccessStatusCode();
         if (response.Content.Headers.ContentLength > 8 * 1024 * 1024) throw new InvalidDataException("Imagem grande demais.");
         await using var input = await response.Content.ReadAsStreamAsync(token);
@@ -115,10 +128,7 @@ public sealed class CoverService : IDisposable
         while ((count = await input.ReadAsync(chunk, token)) > 0) { if (buffer.Length + count > 8 * 1024 * 1024) throw new InvalidDataException("Imagem grande demais."); buffer.Write(chunk, 0, count); }
         var bytes = buffer.ToArray();
         if (!(bytes.Length > 8 && ((bytes[0] == 0xff && bytes[1] == 0xd8) || bytes.Take(8).SequenceEqual(new byte[] {137,80,78,71,13,10,26,10})))) throw new InvalidDataException("Formato de imagem não suportado.");
-        var temporary = path + ".tmp";
-        try { await File.WriteAllBytesAsync(temporary, bytes, token); File.Move(temporary, path, true); }
-        finally { if (File.Exists(temporary)) File.Delete(temporary); }
-        return path;
+        return bytes;
     }
     public void Dispose() => http.Dispose();
 }

@@ -55,6 +55,7 @@ async function request(path, options = {}) {
 
 async function send(name, id, trigger) {
   if (name === 'settings' || name === 'tmdb-settings') return openSettings(name === 'tmdb-settings' ? 'tmdb' : 'general');
+  if (name === 'details') return openMovieEditor(id, trigger);
   if (trigger) trigger.disabled = true;
   try {
     if (name === 'play') {

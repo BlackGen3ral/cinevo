@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -77,6 +78,8 @@ internal sealed class LocalWeb(Func<string, string, int, int, string?, string?, 
         MapAsset("/glass.js", "glass.js", "application/javascript; charset=utf-8");
         MapAsset("/cinevo.css", "cinevo.css", "text/css; charset=utf-8");
         MapAsset("/cinevo.js", "cinevo.js", "application/javascript; charset=utf-8");
+        MapAsset("/movie-editor.js", "movie-editor.js", "application/javascript; charset=utf-8");
+        MapAsset("/movie-editor.css", "movie-editor.css", "text/css; charset=utf-8");
         MapAsset("/downloads.js", "downloads.js", "application/javascript; charset=utf-8");
         MapAsset("/interface.js", "interface.js", "application/javascript; charset=utf-8");
         MapAsset("/cinema.js", "cinema.js", "application/javascript; charset=utf-8");
@@ -117,18 +120,24 @@ internal sealed class LocalWeb(Func<string, string, int, int, string?, string?, 
         app.MapGet("/api/player/preview/{id}", async (string id, long position, HttpContext context) =>
             preview != null && await preview(id, position, context.RequestAborted) is { } data
                 ? Results.Bytes(data, "image/jpeg") : Results.NotFound());
-        app.MapPost("/api/action", async (HttpContext context) =>
+        app.MapPost("/api/action", async Task<IResult> (HttpContext context) => await ApplyAction(context, false));
+        app.MapPost("/api/movie-editor/save", async Task<IResult> (HttpContext context) => await ApplyAction(context, true));
+
+        async Task<IResult> ApplyAction(HttpContext context, bool editorSave)
         {
             if (context.Request.Headers.Origin != origin || !context.Request.HasJsonContentType()) return Results.StatusCode(403);
+            if (editorSave && context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } size)
+                size.MaxRequestBodySize = 2 * 1024 * 1024;
             var command = await context.Request.ReadFromJsonAsync<WebAction>(JsonOptions, context.RequestAborted);
-            if (string.IsNullOrWhiteSpace(command?.Name)) return Results.BadRequest();
+            if (string.IsNullOrWhiteSpace(command?.Name) || (command.Name == "movie-edit-save") != editorSave) return Results.BadRequest();
             try { return await action(command) is { } result ? Results.Json(result) : Results.NoContent(); }
             catch (InvalidDataException ex) { return Results.BadRequest(new { error = ex.Message }); }
             catch (OperationCanceledException) { return Results.Json(new { error = "A operação demorou para responder ou foi cancelada. Tente novamente." }, statusCode: 503); }
             catch (System.Net.Http.HttpRequestException) { return Results.Json(new { error = "Não foi possível conectar ao serviço. Confira a internet e tente novamente." }, statusCode: 502); }
             catch (JsonException) { return Results.Json(new { error = "O serviço retornou dados inválidos. Tente novamente." }, statusCode: 502); }
-            catch (IOException) { return Results.Json(new { error = "Não foi possível ler ou salvar os dados desta operação." }, statusCode: 500); }
-        });
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            { return Results.Json(new { error = "Não foi possível ler ou salvar os dados desta operação." }, statusCode: 500); }
+        }
         await app.StartAsync(token).ConfigureAwait(false);
         origin = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
     }

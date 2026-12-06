@@ -389,6 +389,8 @@ public partial class MainWindow
             return await DesktopPlayerActionAsync(command);
         if (command.Name.StartsWith("cover-batch-", StringComparison.Ordinal))
             return CoverBatchAction(command);
+        if (command.Name.StartsWith("movie-edit-", StringComparison.Ordinal))
+            return await MovieEditorActionAsync(command);
         if (command.Name == "play")
         {
             if (command.Id == null || !webMovies.TryGetValue(command.Id, out var selected) || !library.Movies.Contains(selected))
@@ -566,7 +568,6 @@ public partial class MainWindow
             throw new InvalidDataException("O título não está mais disponível.");
         switch (command.Name)
         {
-            case "details": RunWebDialog(() => ShowMovieDetails(movie)); return;
             case "add-to-library": AddImportedMovie(movie); return;
             case "remove-movie": RemoveFromLibrary(movie); return;
             case "favorite": movie.Favorite = !movie.Favorite; break;
