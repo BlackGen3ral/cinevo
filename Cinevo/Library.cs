@@ -66,7 +66,7 @@ public sealed class Movie : INotifyPropertyChanged
     [System.Text.Json.Serialization.JsonIgnore] public string PlayLabel => IsOnline && !HasLocalFile && !RemoteFiles.IsPublicHttps(StreamUrl) ? "Ver detalhes" : ResumeMilliseconds > 30000 && !Watched ? "▶  Continuar" : "▶  Assistir";
     [System.Text.Json.Serialization.JsonIgnore] public double Progress => DurationMilliseconds > 0 ? Math.Clamp(ResumeMilliseconds * 100d / DurationMilliseconds, 0, 100) : 0;
 }
-public sealed record ScheduledTorrent(string Hash, DateTime At);
+public sealed record ScheduledTorrent(string Hash, DateTime At, bool External = true);
 public sealed class Library
 {
     public Dictionary<string,Dictionary<string,WatchRecord>> WatchHistory {get;set;}=[];
@@ -80,6 +80,8 @@ public sealed class Library
     public List<CatalogSource> CatalogSources { get; set; } = [];
     public HashSet<string> RemovedPaths { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public bool AutoImportDownloads { get; set; } = true;
+    public bool ExternalTorrentClient { get; set; }
+    public bool TorrentBackground { get; set; }
     public string MediaFolder { get; set; } = "";
     public bool SidebarCollapsed { get; set; }
     public bool EnableTv { get; set; }

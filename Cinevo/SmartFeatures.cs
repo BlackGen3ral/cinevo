@@ -10,11 +10,13 @@ public partial class MainWindow
     {
         scheduleTimer.Tick += async (_,_) => {
             if (closed) { scheduleTimer.Stop(); return; }
-            if (scheduleBusy || !library.DownloadSchedule.Any(s => s.At <= DateTime.UtcNow)) return;
+            var due = library.DownloadSchedule.Where(s => s.External == library.ExternalTorrentClient && s.At <= DateTime.UtcNow).ToArray();
+            if (scheduleBusy || due.Length == 0) return;
             scheduleBusy = true;
             try {
-                foreach (var entry in library.DownloadSchedule.Where(s => s.At <= DateTime.UtcNow).ToArray()) {
-                    await GetTorrentClient().SetRunningAsync(entry.Hash,true,lifetime.Token);
+                var client = GetTorrentClient();
+                foreach (var entry in due) {
+                    await client.SetRunningAsync(entry.Hash,true,lifetime.Token);
                     library.DownloadSchedule.Remove(entry); library.Save();
                 }
             } catch (Exception ex) when (ex is IOException or InvalidDataException or OperationCanceledException or System.Net.Http.HttpRequestException) { }
@@ -56,7 +58,13 @@ public partial class MainWindow
             await GetTorrentClient().ConfigureAsync(new() { ["json"] = JsonSerializer.Serialize(new { dl_limit=limit==0?-1:limit, queueing_enabled=true, max_active_downloads=active, max_active_torrents=active+5 }) },token);
             return null;
         }
-        if(command.Name == "smart-metadata") { var version=(await GetTorrentClient().VersionAsync(token)).Trim().TrimStart('v'); if(!Version.TryParse(version,out var parsed) || parsed.Major<5) throw new InvalidDataException("A seleção antes de baixar requer qBittorrent 5 ou superior.");
+        if(command.Name == "smart-metadata") {
+            if (GetTorrentClient() is TorrentClient external)
+            {
+                var version = (await external.VersionAsync(token)).Trim().TrimStart('v');
+                if (!Version.TryParse(version, out var parsed) || parsed.Major < 5)
+                    throw new InvalidDataException("No modo externo, a seleção antes de baixar requer qBittorrent 5 ou superior.");
+            }
             if(TorrentClient.MagnetHash(Text("url")) is {} existing && (await GetTorrentClient().TransfersAsync(token,existing)).Any()) throw new InvalidDataException("Esse torrent já está na fila. Use Organizar / episódios na transferência existente.");
             RememberTransfer(command.Id,Text("url"));
             await GetTorrentClient().AddAsync(Text("url"),token,ValidateDownloadFolder(Text("folder").Length>0?Text("folder"):library.MediaFolder.Length>0?library.MediaFolder:null),true); return null; }
@@ -73,7 +81,7 @@ public partial class MainWindow
                 if(!DateTime.TryParse(Text("at"),null,System.Globalization.DateTimeStyles.RoundtripKind,out var at) || at.ToUniversalTime() <= DateTime.UtcNow) throw new InvalidDataException("Escolha um horário futuro.");
                 CancelTorrentFallback(hash);
                 await GetTorrentClient().SetRunningAsync(hash,false,token);
-                library.DownloadSchedule.RemoveAll(s=>s.Hash==hash); library.DownloadSchedule.Add(new(hash,at.ToUniversalTime())); library.Save(); return null;
+                library.DownloadSchedule.RemoveAll(s=>s.External==library.ExternalTorrentClient&&s.Hash==hash); library.DownloadSchedule.Add(new(hash,at.ToUniversalTime(),library.ExternalTorrentClient)); library.Save(); return null;
             }
             if(command.Name == "smart-torrent-select") {
                 var files=await GetTorrentClient().FilesAsync(hash,token);
@@ -82,7 +90,7 @@ public partial class MainWindow
                 CancelTorrentFallback(hash);
                 await GetTorrentClient().SetRunningAsync(hash,false,token);
                 foreach(var group in files.GroupBy(f=>ids.Contains(f.Index))) await GetTorrentClient().ControlAsync("filePrio",new(){["hash"]=hash,["id"]=string.Join('|',group.Select(f=>f.Index)),["priority"]=group.Key?"1":"0"},token);
-                library.DownloadSchedule.RemoveAll(s=>s.Hash==hash); library.Save();
+                library.DownloadSchedule.RemoveAll(s=>s.External==library.ExternalTorrentClient&&s.Hash==hash); library.Save();
                 await GetTorrentClient().SetRunningAsync(hash,true,token); return null;
             }
         }

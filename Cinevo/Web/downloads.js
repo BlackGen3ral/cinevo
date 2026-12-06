@@ -32,7 +32,7 @@ function timeLeft(seconds) {
 
 function transferState(item) {
   const state = item.state || '';
-  if (['error', 'missingFiles', 'unknown'].includes(state)) return ['Erro no qBittorrent', 'error'];
+  if (['error', 'missingFiles', 'unknown'].includes(state)) return ['Erro na transferência', 'error'];
   if (/checking|allocating|moving/i.test(state)) return ['Verificando arquivos', 'wait'];
   if (item.progress >= 1) return [/(upload|seed|UP$)/i.test(state) && !/^(stopped|paused)/.test(state) ? 'Concluído · compartilhando' : 'Concluído', 'done'];
   if (/^(paused|stopped)/.test(state)) return ['Pausado', 'paused'];
@@ -59,7 +59,7 @@ function createTransferCard(hash) {
  const diagnose=button('Diagnóstico','secondary',()=>diagnoseTransfer(hash));diagnose.dataset.icon='info';
  const extra=node('details','menu transfer-menu'),toggle=node('summary','','Mais ações');toggle.setAttribute('aria-label','Mais ações para este download');extra.append(toggle);const menu=node('div');extra.append(menu);
  const reannounce=button('Buscar pares novamente','secondary',event=>actOnTransfer('torrent-reannounce',hash,event.currentTarget));
- menu.append(button('Fila e episódios','secondary',()=>{extra.open=false;organizeTorrent(hash);}),reannounce,button('Remover da fila','secondary',()=>{extra.open=false;confirmRemoval('Remover transferência?',title.textContent+' sai da fila do qBittorrent. Os arquivos ficam no PC.',async()=>{await transferAction('torrent-remove',hash);refreshTransfers(true);});}));
+ menu.append(button('Fila e episódios','secondary',()=>{extra.open=false;organizeTorrent(hash);}),reannounce,button('Remover da fila','secondary',()=>{extra.open=false;confirmRemoval('Remover transferência?',title.textContent+' sai da fila. Os arquivos ficam no PC.',async()=>{await transferAction('torrent-remove',hash);refreshTransfers(true);});}));
  actions.append(control,diagnose,extra);foot.append(actions);
  const technical=node('details','transfer-technical'),technicalLabel=node('summary','','Arquivo e informações'),fileName=node('small','transfer-filename');technical.append(technicalLabel,fileName);
  body.append(header,metrics,track,vitals,rates,foot,technical);card.append(artwork,body);
@@ -81,9 +81,12 @@ function createTransferCard(hash) {
 
 function renderTransfers(data) {
   const list = data.transfers || [];
+  $('#torrent-open').hidden = !data.external;
+  setText($('#torrent-engine-label'), data.external ? 'Fila do qBittorrent neste PC.' :
+    data.background ? 'Downloads integrados · segundo plano ativado' : 'Downloads integrados neste PC.');
   $('#torrent-connection').hidden = data.configured;
-  setText($('#torrent-connection'), data.configured ? '' : 'Ative a Interface Web no qBittorrent e clique em Conectar qBittorrent.');
-  setText($('#torrent-configure'), data.configured ? 'Configurar conexão' : 'Conectar qBittorrent');
+  setText($('#torrent-connection'), data.configured ? '' : data.error || 'Configure a Interface Web do qBittorrent para usar a fila externa.');
+  setText($('#torrent-configure'), 'Configurar downloads');
   $('#torrent-form').hidden = !data.configured;
   $('#torrent-empty').hidden = !data.configured || list.length > 0;
   $('#torrent-summary').hidden = !data.configured || !list.length;
@@ -139,19 +142,20 @@ async function diagnoseTransfer(hash) {
   const dialog = $('#diagnostic-dialog');
   if (!dialog.open) dialog.showModal();
   const result = $('#diagnostic-result');
-  result.replaceChildren(node('p', '', 'Consultando o qBittorrent…'));
+  result.replaceChildren(node('p', '', 'Consultando a transferência…'));
   try {
     const data = await transferAction('torrent-diagnose', hash);
     const label = transferState({ state: data.state, progress: data.progress })[0];
     const explanation = /meta/i.test(data.state) ? 'Aguardando receber os metadados do torrent de um par acessível.' :
       /^(paused|stopped)/i.test(data.state) ? 'A transferência está pausada. Use Retomar para continuar.' :
-      /queued/i.test(data.state) ? 'O qBittorrent está aguardando uma vaga na fila.' :
+      /queued/i.test(data.state) ? 'Aguardando uma vaga na fila.' :
       /stalledDL/i.test(data.state) ? 'O download está ativo, mas ainda não conseguiu transferir dados dos pares.' :
-      /error|missingFiles/i.test(data.state) ? 'Confira a pasta de destino, o espaço livre e as permissões no qBittorrent.' :
+      /error|missingFiles/i.test(data.state) ? 'Confira a pasta de destino, o espaço livre e as permissões.' :
       data.progress >= 1 ? 'O download foi concluído.' : 'A transferência está em andamento.';
     result.replaceChildren(node('h3', '', label), node('p', '', explanation),
       node('p', '', 'Semeadores conectados: ' + Math.max(0, data.seeds) + ' · Outros pares: ' + Math.max(0, data.leechers)),
-      node('p', '', 'Rede: ' + ({ connected: 'conectada', firewalled: 'conexões de entrada limitadas', disconnected: 'desconectada' }[data.connection] || data.connection) + ' · Nós DHT: ' + data.dht));
+      node('p', '', 'Rede: ' + ({ connected: 'conectada', listening: 'porta local ativa', firewalled: 'conexões de entrada limitadas', disconnected: 'desconectada' }[data.connection] || data.connection) +
+        (data.dht >= 0 ? ' · Nós DHT: ' + data.dht : '')));
     if (!data.seeds && !data.leechers) result.append(node('p', '', 'Nenhum par conectado agora. Você pode buscar pares novamente ou consultar outra fonte do filme.'));
     result.append(node('h3', '', 'Trackers'));
     for (const tracker of data.trackers) {
@@ -204,7 +208,7 @@ async function actOnTransfer(name, hash, trigger, address) {
         event => actOnTransfer('torrent-play', hash, event.currentTarget, String(file.index)))));
       $('#torrent-files').showModal();
     } else if (name === 'torrent-reannounce') {
-      setText($('#torrent-message'), 'O qBittorrent solicitou uma nova busca aos trackers.');
+      setText($('#torrent-message'), 'Nova busca de pares solicitada.');
     } else if (name === 'torrent-add') {
       setText($('#torrent-message'), 'Link enviado. Se escolheu consultar arquivos, abra Organizar / episódios após receber os metadados.');
     }
@@ -247,7 +251,7 @@ function renderSourceOption(control,option){
   copy.append(node('strong','',info.resolution==='2160p'?'4K Ultra HD':info.resolution==='1080p'?'Full HD':info.resolution==='720p'?'HD':info.resolution||'Qualidade não informada'));
   for(const text of [info.resolution,info.size,info.audio,info.format].filter(Boolean))meta.append(node('span','',text));if(meta.childElementCount)copy.append(meta);
   copy.append(node('small','source-original',info.label));
-  const action=node('span','source-option-action'),kind=option.kind==='torrent'?'qBittorrent':option.kind==='file'?'Arquivo direto':option.kind==='resolve'?'Verificar origem':'Link externo';
+  const action=node('span','source-option-action'),kind=option.kind==='torrent'?'Torrent':option.kind==='file'?'Arquivo direto':option.kind==='resolve'?'Verificar origem':'Link externo';
   action.append(node('span','source-cta',option.kind==='resolve'?'Consultar ↗':option.kind==='link'?'Abrir ↗':'Baixar ↓'),node('small','source-kind',kind));
   control.setAttribute('aria-label',[info.resolution||'Qualidade não informada',info.size,info.audio,info.label,kind].filter(Boolean).join(' · '));control.append(quality,copy,action);
 }
@@ -264,7 +268,7 @@ async function showSourceDownloads(movie, trigger) {
   message.setAttribute('role', 'status');
   const sourceFolder = folderPicker();
   const preferences=node('div','source-preferences');preferences.append(node('p','source-preference-label','DESTINO DO TORRENT'),sourceFolder.element);choices.append(preferences);
-  const selectEpisodes=smartField(preferences,'Escolher episódios / arquivos antes de baixar (qBittorrent 5+)',null,'checkbox');
+  const selectEpisodes=smartField(preferences,'Escolher episódios / arquivos antes de baixar',null,'checkbox');
   selectEpisodes.parentElement.classList.add('source-file-choice');
   const sourceList=node('div','source-list');choices.append(sourceList);
   trigger.disabled = true;
@@ -299,7 +303,7 @@ async function showSourceDownloads(movie, trigger) {
             await transferAction('download-source', source.id, option.url);
             return;
           }
-          setText(message, 'Enviando ao qBittorrent…');
+          setText(message, 'Adicionando à fila de downloads…');
           if(selectEpisodes.checked) await smartCall('smart-metadata', source.id, {url:resolved.url,folder:sourceFolder.value||''});
           else await transferAction('torrent-add', source.id, resolved.url, sourceFolder.value);
           if (choices.isConnected) {
@@ -309,7 +313,7 @@ async function showSourceDownloads(movie, trigger) {
           }
         } catch (error) {
           setText(message, error.message);
-          if (torrentSelected) {
+          if (torrentSelected && /qbittorrent/i.test(error.message)) {
             const actions = node('div', 'actions source-connection');
             const open = button('Abrir qBittorrent', 'secondary', async () => {
               open.disabled = true;

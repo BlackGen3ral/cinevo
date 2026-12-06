@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "0.1.62"
+  #define AppVersion "0.1.63"
 #endif
 [Setup]
 AppId={{AEAD2361-3C54-45F4-BCE9-6D8D821D281C}
@@ -39,6 +39,7 @@ Source: "..\dist\app\Cinevo.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\app\Cinevo.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\app\Cinevo.deps.json"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\app\Cinevo.runtimeconfig.json"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\app\torrent-engine\worker.py"; DestDir: "{app}\torrent-engine"; Flags: ignoreversion
 Source: "..\dist\app\runtime-id.txt"; DestDir: "{app}"; Flags: ignoreversion
 #else
 Source: "..\dist\app\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

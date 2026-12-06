@@ -14,7 +14,7 @@ public partial class MainWindow
     private readonly SemaphoreSlim torrentFallbackSwitch = new(1);
     private readonly Dictionary<string, string> torrentFallbackStatus = new(StringComparer.OrdinalIgnoreCase);
 
-    private void TrackTorrentFallback(TorrentClient client, Movie movie, string address, string? folder = null)
+    private void TrackTorrentFallback(ITorrentClient client, Movie movie, string address, string? folder = null)
     {
         var hash = TorrentClient.MagnetHash(address);
         var identity = FilmIdentity(movie);
@@ -44,7 +44,13 @@ public partial class MainWindow
         torrentFallbackStatus.Remove(hash);
     }
 
-    private async Task WatchTorrentFallbackAsync(TorrentClient client, string hash, Movie[] alternatives, CancellationTokenSource cancellation, string? folder)
+    private void CancelAllTorrentFallbacks()
+    {
+        foreach (var request in torrentFallbacks.Values.ToArray()) request.Cancel();
+        torrentFallbackStatus.Clear();
+    }
+
+    private async Task WatchTorrentFallbackAsync(ITorrentClient client, string hash, Movie[] alternatives, CancellationTokenSource cancellation, string? folder)
     {
         var token = cancellation.Token;
         var wait = Stopwatch.StartNew();

@@ -14,6 +14,13 @@ Copyright: VideoLAN e os autores listados em `vlc/AUTHORS.txt`. O texto da licen
 
 O código do Cinevo continua disponível sob a licença MIT. As licenças dos componentes acima não são substituídas por essa licença. Você pode substituir as bibliotecas nativas e os módulos por versões compatíveis.
 
+## Motor BitTorrent
+
+A pasta `torrent-engine` inclui a distribuição embutida do CPython 3.13.17 para Windows x64 e a distribuição oficial de libtorrent 2.1.3 para CPython 3.13, redistribuídas sem alterar os binários. A comunicação com o Cinevo usa os canais de entrada e saída do processo local.
+
+- Python Software Foundation. A licença da distribuição está em `torrent-engine/LICENSE.txt`. [CPython 3.13.17](https://www.python.org/downloads/release/python-31317/)
+- libtorrent-rasterbar, Arvid Norberg e colaboradores, sob licença BSD. Os avisos acompanham a distribuição em `torrent-engine/libtorrent-2.1.3.dist-info`. [Distribuição Python de libtorrent](https://pypi.org/project/libtorrent/2.1.3/) · [Código-fonte de libtorrent](https://github.com/arvidn/libtorrent)
+
 ## Wikipédia / Wikimedia
 
 A busca de pôsteres usa a API MediaWiki de Wikipédias em português e inglês. As imagens permanecem sujeitas às licenças ou direitos identificados na página de cada arquivo. Nenhuma imagem de filme é incluída no código-fonte ou no instalador. O aplicativo salva a página de origem em cada correspondência e oferece o botão **Ver origem da capa na Wikipédia** nos detalhes do filme. Consulte essa origem para créditos e condições de reutilização.

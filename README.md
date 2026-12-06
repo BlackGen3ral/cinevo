@@ -1,8 +1,8 @@
-# Cinevo 0.1.62 · Beta
+# Cinevo 0.1.63 · Beta
 
 **Seu cinema, em casa.** Gerenciador de filmes locais para Windows, com interface em português, instalador simples e atualizações pelo GitHub.
 
-[Baixar o instalador Beta](https://github.com/BlackGen3ral/cinevo/releases/download/v0.1.62-beta.63/Cinevo-Setup.exe) · [Portal online](https://cinevo-portal.arthurgabrielfera.workers.dev) · [Versões](https://github.com/BlackGen3ral/cinevo/releases)
+[Baixar o instalador Beta](https://github.com/BlackGen3ral/cinevo/releases/download/v0.1.63-beta.64/Cinevo-Setup.exe) · [Portal online](https://cinevo-portal.arthurgabrielfera.workers.dev) · [Versões](https://github.com/BlackGen3ral/cinevo/releases)
 
 O Cinevo está em **Beta**: esta é a versão inicial de desenvolvimento, ainda sujeita a ajustes e melhorias.
 
@@ -52,7 +52,7 @@ No player: **Espaço** pausa/continua; **← / →** recuam/avançam 10 segundos
 
 ## Central TV, downloads e prévias
 
-Na TV pareada, abra **Filmes importados**, escolha um título ou episódio e selecione **Baixar no PC**. O computador consulta novamente a origem e usa sua pasta padrão. Torrents exigem o qBittorrent conectado no PC; para arquivos diretos, sem pasta definida, o destino é Vídeos/Cinevo. Os pedidos são acompanhados em **Downloads no PC** na TV durante a sessão. Não há garantia de disponibilidade de pares ou de arquivos externos. Páginas sem arquivo direto reconhecido não são baixadas automaticamente.
+Na TV pareada, abra **Filmes importados**, escolha um título ou episódio e selecione **Baixar no PC**. O computador consulta novamente a origem e usa sua pasta padrão. Torrents usam o motor selecionado no PC; para arquivos diretos, sem pasta definida, o destino é Vídeos/Cinevo. Os pedidos são acompanhados em **Downloads no PC** na TV durante a sessão. Não há garantia de disponibilidade de pares ou de arquivos externos. Páginas sem arquivo direto reconhecido não são baixadas automaticamente.
 
 Mantenha o Cinevo aberto no computador para concluir arquivos diretos e disponibilizar os vídeos à TV. Arquivos diretos cancelados removem o parcial; pausar um torrent preserva os dados dele. O app espera a remoção dos parciais ao encerrar normalmente. As solicitações da TV ficam nesta execução do PC; os vídeos concluídos e a biblioteca são preservados em disco.
 
@@ -108,11 +108,17 @@ Títulos novos entram primeiro na aba **Filmes importados**. Use **Adicionar à 
 
 O Cinevo abre a interface web que vem no instalador em uma janela própria, usando o Chrome ou o Microsoft Edge disponível no PC. Ela funciona sem internet para acessar a biblioteca, ver capas em cache e reproduzir arquivos locais pelo LibVLC. Se a janela web falhar na abertura, a interface clássica continua disponível. O portal online continua disponível no navegador para a coleção conectada.
 
-### Downloads com qBittorrent
+### Downloads integrados
 
-No qBittorrent instalado no PC, abra **Ferramentas → Opções → Interface Web**. Ative a Interface Web, defina o endereço IP como `127.0.0.1` e deixe o redirecionamento UPnP/NAT-PMP desmarcado. Para usar sem senha, marque **Bypass authentication for clients on localhost** e aplique. No Cinevo, vá a **Downloads → Conectar qBittorrent**, informe a mesma porta e marque **Conectar sem senha neste PC**. Se preferir usar autenticação, desmarque essa opção no Cinevo e informe seu usuário e senha. O Cinevo protege a conexão salva no Windows.
+Em **Downloads**, cole um magnet ou escolha uma opção torrent disponível na ficha. O motor libtorrent acompanha bytes, velocidade, pares e previsão quando consegue calculá-la. A fila, a seleção de arquivos e a posição dos downloads ficam no PC. Os arquivos concluídos continuam disponíveis para a biblioteca e para a TV pareada.
 
-Na aba **Downloads**, cole um link magnet ou escolha uma opção de torrent nos detalhes de um filme importado. A aba mostra as transferências do qBittorrent, incluindo as adicionadas por ele, com progresso, velocidade e estimativa de tempo quando disponível. Você pode pausar, retomar e escolher um vídeo concluído para assistir no player do Cinevo. As transferências continuam no qBittorrent se você fechar o Cinevo.
+Em **Configurações → Downloads**, ative a opção de segundo plano para manter a fila rodando ao fechar a janela. Para abrir ou encerrar o Cinevo, use o ícone na bandeja. Quando o app termina, os downloads ativos voltam ao reabrir e os pausados permanecem pausados.
+
+### Modo opcional com qBittorrent
+
+Escolha **qBittorrent externo** em Configurações → Downloads para usar a fila desse cliente. No qBittorrent instalado no PC, abra **Ferramentas → Opções → Interface Web**. Ative a Interface Web, defina o endereço IP como `127.0.0.1` e deixe o redirecionamento UPnP/NAT-PMP desmarcado. Para usar sem senha, marque **Bypass authentication for clients on localhost** e aplique. No Cinevo, vá a **Downloads → Conectar qBittorrent**, informe a mesma porta e marque **Conectar sem senha neste PC**. Se preferir usar autenticação, desmarque essa opção no Cinevo e informe seu usuário e senha. O Cinevo protege a conexão salva no Windows.
+
+Na aba **Downloads**, cole um link magnet ou escolha uma opção de torrent nos detalhes de um filme importado. A aba mostra as transferências do qBittorrent, incluindo as adicionadas diretamente no cliente externo, com progresso, velocidade e estimativa de tempo quando disponível. Você pode pausar, retomar e escolher um vídeo concluído para assistir no player do Cinevo. As transferências continuam no qBittorrent se você fechar o Cinevo.
 
 Quando existe um vídeo direto, **Assistir** reproduz a origem no player integrado. Sem vídeo direto, o botão **Abrir origem** abre a página no navegador. Em **Detalhes → Baixar este conteúdo**, o app consulta a página de cada filme e mostra as opções com os rótulos da origem. Arquivos diretos baixam no Cinevo. Links magnet abrem no cliente torrent configurado no Windows e outros links abrem no navegador. O download vai diretamente da origem ao PC, com seleção de pasta, progresso e cancelamento; arquivos parciais são removidos. Após concluir, o vídeo pode ser assistido offline. Playlists de streaming, DRM, login e arquivos indisponíveis não são convertidos em downloads. Ter um link acessível não transfere direitos de uso do conteúdo.
 
@@ -138,7 +144,7 @@ WPF, C# e .NET 10. Sem dependências NuGet de terceiros. O runtime .NET e as bib
 
 ```powershell
 dotnet run --project tests/Cinevo.Tests.csproj -c Release
-./scripts/build.ps1 -Version 0.1.62-beta.63
+./scripts/build.ps1 -Version 0.1.63-beta.64
 ```
 
 Pré-requisitos de compilação: .NET SDK 10 e Inno Setup 6 ou 7. Para um compilador fora do local padrão, passe `-InnoCompiler C:\caminho\ISCC.exe`. `scripts/icon.ps1` regenera o ícone ICO em seis tamanhos e a imagem PNG.
@@ -157,7 +163,7 @@ Na interface web, use **Filtros e duplicados** para combinar gênero, duração,
 
 Na ficha de um título, **Corrigir identificação / coleções** permite editar metadados ou vincular a ficha/temporada correta do TMDB, incluindo a capa. A vinculação exige a credencial TMDB configurada.
 
-Em Downloads, **Fila e velocidade** altera os limites globais do qBittorrent. **Organizar / episódios** oferece prioridade, início agendado e seleção de arquivos. Para selecionar antes de baixar, marque essa opção ao adicionar o magnet: requer qBittorrent 5+, consulta os metadados e aguarda a escolha dos arquivos. O agendamento de início é persistido no Cinevo e executado a cada 30 segundos enquanto Cinevo e qBittorrent estiverem abertos.
+Em Downloads, **Fila e velocidade** altera os limites globais do qBittorrent. **Organizar / episódios** oferece prioridade, início agendado e seleção de arquivos. Para selecionar antes de baixar, marque essa opção ao adicionar o magnet: requer qBittorrent 5+, consulta os metadados e aguarda a escolha dos arquivos. O agendamento de início é persistido no Cinevo e executado a cada 30 segundos enquanto o Cinevo estiver aberto ou em segundo plano, com o motor selecionado disponível.
 
 **Armazenamento** contabiliza os vídeos da biblioteca sem contar o mesmo caminho duas vezes, capas e pacotes temporários. A limpeza é restrita a capas sem referência e instaladores antigos na pasta de dados do Cinevo. Vídeos, legendas, capas referenciadas, downloads parciais e a atualização pendente são preservados.
 

@@ -1,2 +1,3 @@
-- Editar detalhes agora abre dentro do Cinevo, com ficha, links, avaliação e anotações organizados na mesma tela.
-- Escolha uma imagem do PC ou busque na Wikipédia. A prévia aparece no editor e a capa só muda ao salvar.
+- Downloads BitTorrent agora usam um motor integrado ao Cinevo e mostram progresso, velocidade e previsão reais quando há dados suficientes.
+- A fila guarda os downloads pausados e em andamento para retomar após fechar o app. Ative o segundo plano em Configurações de downloads para manter o Cinevo na bandeja.
+- O qBittorrent externo continua disponível como opção, com a fila que você já tem nele.

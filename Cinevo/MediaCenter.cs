@@ -10,7 +10,8 @@ public partial class MainWindow
     private void StartMediaCenter(){mediaTimer.Tick+=async(_,_)=>{if(closed){mediaTimer.Stop();return;}await IndexDownloadsAsync();};mediaTimer.Start();_ = IndexDownloadsAsync();}
     private async Task IndexDownloadsAsync(bool force=false)
     {
-        if(mediaBusy||closed||!force&&!library.AutoImportDownloads||TorrentConnection.Load()==null)return;
+        if(mediaBusy||closed||!force&&!library.AutoImportDownloads||
+           (library.ExternalTorrentClient ? TorrentConnection.Load()==null : !IntegratedTorrentClient.HasQueue))return;
         mediaBusy=true;
         try{
             var all=(await GetTorrentClient().TransfersAsync(lifetime.Token)).Where(t=>TorrentClient.IsHash(t.Hash)&&t.Completed>0&&
@@ -85,7 +86,7 @@ public partial class MainWindow
             var changed = added.Count + linked.Count;
             mediaStatus = changed > 0 ? $"{changed} vídeos concluídos disponíveis na biblioteca."
                 : "Vídeos concluídos verificados. A central está atualizada.";
-        }catch(Exception ex) when(ex is IOException or InvalidDataException or System.Net.Http.HttpRequestException or OperationCanceledException){mediaStatus="Não foi possível consultar os downloads. Confira a conexão com o qBittorrent.";}
+        }catch(Exception ex) when(ex is IOException or InvalidDataException or System.Net.Http.HttpRequestException or OperationCanceledException){mediaStatus="Não foi possível consultar a fila. Confira a aba Downloads.";}
         finally{mediaBusy=false;}
     }
     private async Task<object?> MediaActionAsync(WebAction command)

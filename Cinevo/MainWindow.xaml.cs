@@ -36,6 +36,7 @@ public partial class MainWindow : Window
     {
         StartDownloadSchedule();
         StartMediaCenter();
+        _ = ResumeIntegratedTorrentAsync();
         StartAccountSync();
         var webStartup = OpenWebAsync();
         _ = Task.Run(() => PortalCoverCache.TrimAsync(Path.Combine(Library.DataDirectory, "covers")));
@@ -321,6 +322,7 @@ public partial class MainWindow : Window
     private bool waitingDesktopPlayback;
     private async void OnClosing(object? sender, CancelEventArgs e)
     {
+        if (waitingIntegratedTorrentShutdown) { e.Cancel = true; return; }
         if (waitingDesktopPlayback) { e.Cancel = true; return; }
         if (desktopPlayback != null)
         {
@@ -334,6 +336,19 @@ public partial class MainWindow : Window
             return;
         }
         if(tvDirectTasks.Count>0){e.Cancel=true;if(waitingTvDownloads)return;waitingTvDownloads=true;foreach(var job in tvJobs.Values)job.Cancel?.Cancel();await Task.WhenAll(tvDirectTasks.ToArray());await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);waitingTvDownloads=false;Close();return;}
+        if (integratedTorrents != null)
+        {
+            e.Cancel = true;
+            waitingIntegratedTorrentShutdown = true;
+            torrentModeChanging = true;
+            CancelAllTorrentFallbacks();
+            try { await StopIntegratedTorrentAsync(); }
+            finally { waitingIntegratedTorrentShutdown = false; }
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+            Close();
+            return;
+        }
+        HideTorrentTray();
         scan?.Cancel();
         closed = true; lifetime.Cancel();
         web?.Stop(); tv?.Stop();

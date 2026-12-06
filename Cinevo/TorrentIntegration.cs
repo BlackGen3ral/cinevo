@@ -8,8 +8,12 @@ namespace Cinevo;
 public partial class MainWindow
 {
     private TorrentClient? torrents;
-    private TorrentClient GetTorrentClient()
+    private IntegratedTorrentClient? integratedTorrents;
+    private bool torrentModeChanging;
+    private ITorrentClient GetTorrentClient()
     {
+        if (torrentModeChanging) throw new InvalidDataException("Aguarde a troca do motor de downloads.");
+        if (!library.ExternalTorrentClient) return integratedTorrents ??= new();
         if (torrents != null) return torrents;
         var connection = TorrentConnection.Load()
             ?? throw new InvalidDataException("Conecte o qBittorrent para acompanhar os downloads.");
@@ -180,24 +184,53 @@ public partial class MainWindow
     {
         if (command.Name == "torrent-configure") { RunWebDialog(ConfigureTorrents); return null; }
         if (command.Name == "torrent-open") { OpenTorrentApp(); return null; }
+        if (command.Name == "torrent-preferences")
+        {
+            if (command.Address is not ("integrated" or "integrated-background" or "external"))
+                throw new InvalidDataException("Escolha um motor de downloads.");
+            if (torrentModeChanging) throw new InvalidDataException("Aguarde a troca do motor de downloads.");
+            var old = (library.ExternalTorrentClient, library.TorrentBackground);
+            library.ExternalTorrentClient = command.Address == "external";
+            library.TorrentBackground = command.Address == "integrated-background" ||
+                library.ExternalTorrentClient && old.TorrentBackground;
+            try { library.Save(); }
+            catch { (library.ExternalTorrentClient, library.TorrentBackground) = old; throw; }
+            if (old.ExternalTorrentClient != library.ExternalTorrentClient)
+            {
+                torrentModeChanging = true;
+                try
+                {
+                    CancelAllTorrentFallbacks();
+                    mediaChecked.Clear();
+                    if (library.ExternalTorrentClient) await StopIntegratedTorrentAsync();
+                }
+                finally { torrentModeChanging = false; }
+                await ResumeIntegratedTorrentAsync();
+            }
+            return null;
+        }
         if (command.Name == "torrent-list")
         {
-            if (torrents == null && TorrentConnection.Load() == null) return new { configured = false };
+            var external = library.ExternalTorrentClient;
+            if (external && torrents == null && TorrentConnection.Load() == null)
+                return new { configured = false, external };
+            if (!external && !IntegratedTorrentClient.Available)
+                return new { configured = false, external, error = "Motor integrado ausente. Instale o pacote completo do Cinevo." };
             var transfers = await GetTorrentClient().TransfersAsync(lifetime.Token);
             await PrepareTransferArtwork();
             return new
             {
-                configured = true,
+                configured = true, external, background = library.TorrentBackground,
                 transfers = transfers.Where(item => TorrentClient.IsHash(item.Hash)).OrderBy(item=>item.Priority>0?item.Priority:int.MaxValue).Select(item =>
-                    new { movie=TransferMovie(item.Hash,item.Name) is {} matched?WebMovie(matched):null,item.Hash, item.Name, item.Priority, item.Progress, item.Size, item.Completed, item.Speed, item.Eta, item.State, item.Seeds, item.Leechers, scheduled = library.DownloadSchedule.FirstOrDefault(s=>s.Hash==item.Hash)?.At, fallback = torrentFallbackStatus.GetValueOrDefault(item.Hash) }).ToArray()
+                    new { movie=TransferMovie(item.Hash,item.Name) is {} matched?WebMovie(matched):null,item.Hash, item.Name, item.Priority, item.Progress, item.Size, item.Completed, item.Speed, item.Eta, item.State, item.Seeds, item.Leechers, scheduled = library.DownloadSchedule.FirstOrDefault(s=>s.External==external&&s.Hash==item.Hash)?.At, fallback = torrentFallbackStatus.GetValueOrDefault(item.Hash) }).ToArray()
             };
         }
         if (command.Name == "torrent-add")
         {
             var address = command.Address ?? "";
             var client = GetTorrentClient();
-            RememberTransfer(command.Id,address);
             await client.AddAsync(address, lifetime.Token, ValidateDownloadFolder(command.DownloadFolder??(library.MediaFolder.Length>0?library.MediaFolder:null)));
+            RememberTransfer(command.Id,address);
             if (command.Id != null && webMovies.TryGetValue(command.Id, out var movie) && library.Movies.Contains(movie))
                 TrackTorrentFallback(client, movie, address, command.DownloadFolder);
             return null;
@@ -225,7 +258,7 @@ public partial class MainWindow
                 await GetTorrentClient().ReannounceAsync(hash, lifetime.Token);
                 return null;
             case "torrent-remove":
-                library.DownloadSchedule.RemoveAll(s=>s.Hash==hash); library.Save();
+                library.DownloadSchedule.RemoveAll(s=>s.External==library.ExternalTorrentClient&&s.Hash==hash); library.Save();
                 CancelTorrentFallback(hash);
                 await GetTorrentClient().RemoveAsync(hash, lifetime.Token);
                 return null;
@@ -233,7 +266,7 @@ public partial class MainWindow
                 CancelTorrentFallback(hash);
                 goto case "torrent-resume";
             case "torrent-resume":
-                library.DownloadSchedule.RemoveAll(s=>s.Hash==hash); library.Save();
+                library.DownloadSchedule.RemoveAll(s=>s.External==library.ExternalTorrentClient&&s.Hash==hash); library.Save();
                 await GetTorrentClient().SetRunningAsync(hash, command.Name == "torrent-resume", lifetime.Token);
                 return null;
             case "torrent-files":

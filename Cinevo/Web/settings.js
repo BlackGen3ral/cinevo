@@ -10,6 +10,12 @@ function settingsTab(tab) {
   }
 }
 
+function updateTorrentSettings() {
+  const external = $('#setting-torrent-engine').value === 'external';
+  $('#settings-torrent-form').hidden = !external;
+  $('#torrent-background-setting').hidden = external;
+}
+
 async function openSettings(tab = 'general') {
   if (settingsSubmitting) return;
   const dialog = $('#settings-dialog');
@@ -27,6 +33,10 @@ async function openSettings(tab = 'general') {
     $('#setting-user').value = data.username;
     $('#setting-no-password').checked = data.noPassword;
     $('#setting-credentials').hidden = data.noPassword;
+    $('#setting-torrent-engine').value = data.externalTorrentClient ? 'external' : 'integrated';
+    $('#setting-torrent-engine option[value=integrated]').disabled = data.integratedTorrentAvailable === false;
+    $('#setting-torrent-background').checked = data.torrentBackground;
+    updateTorrentSettings();
     $('#setting-password').value = $('#setting-token').value = '';
     $('#setting-tmdb-status').textContent = data.tmdb ? 'Conectado ao TMDB.' : 'Conecte sua conta para enriquecer as fichas dos filmes.';
     $('#settings-tmdb-remove').disabled = !data.tmdb;
@@ -39,7 +49,7 @@ async function openSettings(tab = 'general') {
 async function saveSettings(form, name, address, success) {
   if (settingsSubmitting) return;
   settingsSubmitting = true;
-  const controls = [...form.querySelectorAll('button,input')];
+  const controls = [...form.querySelectorAll('button,input,select')];
   const disabled = controls.map(item => item.disabled);
   controls.forEach(item => item.disabled = true);
   $('#settings-status').textContent = 'Salvando…';
@@ -51,7 +61,7 @@ async function saveSettings(form, name, address, success) {
       $('#setting-tmdb-status').textContent = 'Conectado ao TMDB.';
       $('#settings-tmdb-remove').disabled = false;
     }
-    if (name === 'settings-torrent') {
+    if (name === 'settings-torrent' || name === 'torrent-preferences') {
       $('#setting-password').value = '';
       refreshTransfers(true);
     }
@@ -79,6 +89,13 @@ $('#settings-dialog').addEventListener('close', () => {
   $('#setting-password').value = $('#setting-token').value = '';
 });
 $('#setting-no-password').onchange = () => $('#setting-credentials').hidden = $('#setting-no-password').checked;
+$('#setting-torrent-engine').onchange = updateTorrentSettings;
+$('#settings-download-engine').onsubmit = event => {
+  event.preventDefault();
+  const external = $('#setting-torrent-engine').value === 'external';
+  const mode = external ? 'external' : $('#setting-torrent-background').checked ? 'integrated-background' : 'integrated';
+  saveSettings(event.currentTarget, 'torrent-preferences', mode, 'Preferências de downloads salvas.');
+};
 $('#settings-preferences').onsubmit = event => {
   event.preventDefault();
   saveSettings(event.currentTarget, 'settings-save', JSON.stringify({
@@ -119,7 +136,7 @@ $('#settings-clear').onclick = () => {
 
 function folderPicker() {
   const picker = { value: null, element: node('div', 'download-folder') };
-  const label = node('span', '', 'Pasta padrão do qBittorrent');
+  const label = node('span', '', 'Pasta padrão de downloads');
   const select = button('Escolher pasta', 'secondary', async () => {
     select.disabled = true;
     try {

@@ -26,6 +26,7 @@ public partial class MainWindow
                     var current = TorrentConnection.Load();
                     return new { library.AutoUpdate, library.AutoCovers, library.SidebarCollapsed, version = Updater.CurrentVersion.ToString(),
                         canUpdate = Updater.IsInstalled, tmdb = File.Exists(TmdbClient.CredentialPath),
+                        library.ExternalTorrentClient, library.TorrentBackground, integratedTorrentAvailable = IntegratedTorrentClient.Available,
                         port = current?.Port ?? 8080, username = current?.Username ?? "admin",
                         noPassword = current?.LocalWithoutPassword ?? true,
                         showNews = Updater.IsInstalled && (!File.Exists(Path.Combine(Library.DataDirectory, "news-version")) ||

@@ -35,7 +35,22 @@ internal sealed record TorrentNetwork(
     [property: JsonPropertyName("connection_status")] string Connection,
     [property: JsonPropertyName("dht_nodes")] int Dht);
 
-internal sealed class TorrentClient : IDisposable
+internal interface ITorrentClient
+{
+    Task<TorrentTransfer[]> TransfersAsync(CancellationToken token, string? hash = null);
+    Task<TorrentFile[]> FilesAsync(string hash, CancellationToken token);
+    Task<TorrentTracker[]> TrackersAsync(string hash, CancellationToken token);
+    Task<TorrentNetwork> NetworkAsync(CancellationToken token);
+    Task SetRunningAsync(string hash, bool start, CancellationToken token);
+    Task ReannounceAsync(string hash, CancellationToken token);
+    Task RemoveAsync(string hash, CancellationToken token);
+    Task<JsonElement> PreferencesAsync(CancellationToken token);
+    Task ConfigureAsync(Dictionary<string,string> values, CancellationToken token);
+    Task ControlAsync(string method, Dictionary<string,string> values, CancellationToken token);
+    Task AddAsync(string address, CancellationToken token, string? folder = null, bool metadataOnly = false);
+}
+
+internal sealed class TorrentClient : ITorrentClient, IDisposable
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly TorrentConnection connection;

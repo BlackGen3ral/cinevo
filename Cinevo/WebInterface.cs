@@ -90,7 +90,7 @@ public partial class MainWindow
                     if (webWindow == process) webWindow = null;
                     if (opened) webShown = false;
                     process.Dispose();
-                    if (!closed && opened && !IsVisible) Close();
+                    if (!closed && opened && !IsVisible && !waitingIntegratedTorrentShutdown && !KeepTorrentWindowClosed()) Close();
                 });
             };
             process.EnableRaisingEvents = true;
