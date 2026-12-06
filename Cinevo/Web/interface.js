@@ -81,15 +81,58 @@ window.organizedSearch=async query=>{
   const imports = section === 'imports';
   $('#hero').hidden=true;$('#profile-home').hidden=true;$('#collection').hidden=true;searchResults.hidden=false;
   searchContent.replaceChildren(node('p','meta','Buscando na coleção…'));$('#main').setAttribute('aria-busy','true');
+  const fetchPage = async (offset, signal) => (await request('/api/action', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, signal,
+    body: JSON.stringify({ name: 'search-organized', id: String(offset), address: query, section, site, mediaType: type })
+  })).json();
   try{
-    const data = await (await request('/api/action', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: search.signal,
-      body: JSON.stringify({ name: 'search-organized', address: query, section, site, mediaType: type })
-    })).json();
+    const data = await fetchPage(0, search.signal);
     if(generation!==searchGeneration)return;
     if (imports) updateImportFilters(data.sites);
     state.movies=[...data.films,...data.series,...data.episodes];
     const scope = imports ? site || 'Todos os sites importados' : 'Em toda a coleção';
+    if (data.studio) {
+      const heading = node('h1', '', 'Filmes da ' + data.studio);
+      const count = node('p', 'meta');
+      const message = node('p', 'meta', data.studioStatus);
+      message.setAttribute('role', 'status');
+      message.hidden = !data.studioStatus;
+      const grid = node('div', 'grid');
+      let offset = data.nextOffset;
+      const setCount = total => count.textContent = scope + ' · ' + total.toLocaleString('pt-BR') + (total === 1 ? ' filme' : ' filmes');
+      setCount(data.filmCount);
+      grid.append(...data.films.map(movieCard));
+      if (!data.films.length && !data.studioStatus) grid.append(node('p', 'meta', 'Nenhum filme identificado com os filtros atuais.'));
+      const more = button('Mostrar mais filmes', 'secondary', async () => {
+        const page = searchFetch = new AbortController();
+        more.disabled = true;
+        try {
+          const next = await fetchPage(offset, page.signal);
+          if (generation !== searchGeneration) return;
+          offset = next.nextOffset;
+          message.textContent = next.studioStatus;
+          message.hidden = !next.studioStatus;
+          if (next.studioStatus) return;
+          setCount(next.filmCount);
+          state.movies.push(...next.films);
+          const cards = next.films.map(movieCard);
+          grid.append(...cards);
+          more.hidden = offset >= next.filmCount || !cards.length;
+          cards[0]?.querySelector('button')?.focus();
+        } catch (error) {
+          if (generation !== searchGeneration) return;
+          message.textContent = error.message;
+          message.hidden = false;
+        } finally {
+          if (searchFetch === page) searchFetch = null;
+          more.disabled = false;
+        }
+      });
+      more.hidden = offset >= data.filmCount;
+      searchContent.replaceChildren(heading, count, grid, message, more);
+      $('#status').textContent = 'Busca por estúdio usando dados do TMDB.';
+      return;
+    }
     const notes = [scope, data.translated ? 'Correspondência pelo título original' : '', 'Até 60 títulos por categoria'];
     searchContent.replaceChildren(node('h1','','Resultados para “'+query+'”'),node('p','meta',notes.filter(Boolean).join(' · ')));
     const category=(title,movies)=>{const section=node('section','search-category'),grid=node('div','grid');section.append(node('h2','',title+' · '+movies.length));if(movies.length)grid.append(...movies.map(movieCard));else grid.append(node('p','meta','Nenhum título encontrado.'));section.append(grid);searchContent.append(section);return section;};

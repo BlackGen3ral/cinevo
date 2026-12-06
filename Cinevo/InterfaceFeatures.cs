@@ -19,6 +19,34 @@ public partial class MainWindow
  }
  private CancellationTokenSource? organizedSearch;
  private readonly Dictionary<string, (DateTime Expires, TmdbClient.SearchAlias[] Aliases)> searchAliases = new(StringComparer.Ordinal);
+ private readonly Dictionary<string, (DateTime Expires, LibrarySearch.StudioIndex Index)> studioSearchCache = [];
+
+ private async Task<(LibrarySearch.StudioIndex Index, string Status)> FindStudioIndexAsync(string studio, CancellationToken token)
+ {
+    if (studioSearchCache.TryGetValue(studio, out var cached) && cached.Expires > DateTime.UtcNow)
+        return (cached.Index, "");
+    try
+    {
+        var credential = TmdbClient.ReadCredential();
+        if (credential.Length == 0) return (new([]), "Conecte o TMDB em Configurações para identificar os filmes deste estúdio.");
+        using var client = new TmdbClient(credential);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+        limit.CancelAfter(TimeSpan.FromSeconds(16));
+        await Task.Delay(180, limit.Token);
+        var films = studio == "Marvel"
+            ? await client.StudioFilmsAsync("420|19551|11106|108634|2301|7505|213000|13252", [], limit.Token)
+            : await client.StudioFilmsAsync("429|9993|128064|184898|165407", [120794, 8537], limit.Token);
+        var index = await Task.Run(() => new LibrarySearch.StudioIndex(films), token);
+        studioSearchCache[studio] = (DateTime.UtcNow.AddHours(4), index);
+        return (index, "");
+    }
+    catch (Exception ex) when (!token.IsCancellationRequested &&
+        ex is HttpRequestException or IOException or InvalidDataException or JsonException or UnauthorizedAccessException or
+            System.ComponentModel.Win32Exception or OperationCanceledException)
+    {
+        return (cached.Index ?? new([]), "O TMDB não respondeu. Tente buscar novamente em alguns instantes.");
+    }
+ }
 
  private async Task<object> OrganizedSearch(string query, WebAction command)
  {
@@ -33,13 +61,28 @@ public partial class MainWindow
         var imports = command.Section == "imports";
         var site = imports ? command.Site ?? "" : "";
         var type = imports && command.MediaType is "movie" or "series" ? command.MediaType : "";
+        var studio = !imports ? "" : normalized switch
+        {
+            "marvel" or "marvel studios" or "marvel comics" or "filmes da marvel" => "Marvel",
+            "dc" or "dc studios" or "dc comics" or "filmes da dc" => "DC",
+            _ => ""
+        };
+        var offset = studio.Length > 0 && int.TryParse(command.Id, out var start) ? Math.Clamp(start, 0, 1_000_000) : 0;
+        LibrarySearch.StudioIndex? studioIndex = null;
+        var studioStatus = "";
+        if (studio.Length > 0)
+        {
+            if (type == "series") (studioIndex, studioStatus) = (new([]), "Selecione Filmes ou Filmes e séries no filtro de categoria.");
+            else (studioIndex, studioStatus) = await FindStudioIndexAsync(studio, token);
+        }
+        token.ThrowIfCancellationRequested();
         var revision = webRevision;
         var source = library.Movies.Select(LibrarySearch.Entry.Capture).ToArray();
         Task<LibrarySearch.Result> Find(TmdbClient.SearchAlias[] aliases) =>
-            Task.Run(() => LibrarySearch.Find(source, normalized, imports, site, type, aliases, token), token);
+            Task.Run(() => LibrarySearch.Find(source, normalized, imports, site, type, aliases, token, studioIndex, offset), token);
         var found = await Find([]);
         var translated = false;
-        if (!found.HasTitles && normalized.Length >= 4)
+        if (studioIndex == null && !found.HasTitles && normalized.Length >= 4)
         {
             var aliases = await ResolveSearchAliasesAsync(query, normalized, token);
             if (aliases.Length > 0)
@@ -55,7 +98,8 @@ public partial class MainWindow
         token.ThrowIfCancellationRequested();
         var current = revision == webRevision ? null : library.Movies.ToHashSet();
         object[] Map(Movie[] movies) => movies.Where(movie => current == null || current.Contains(movie)).Select(WebMovie).ToArray();
-        return new { query, films = Map(found.Films), series = Map(found.Series), episodes = Map(found.Episodes), found.People, found.Sites, translated };
+        return new { query, films = Map(found.Films), series = Map(found.Series), episodes = Map(found.Episodes), found.People, found.Sites,
+            translated, studio, studioStatus, found.FilmCount, nextOffset = offset + found.Films.Length };
     }
     finally
     {

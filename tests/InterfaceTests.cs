@@ -30,6 +30,21 @@ internal static class InterfaceTests
   var restored = System.Text.Json.JsonSerializer.Deserialize<Movie>(System.Text.Json.JsonSerializer.Serialize(translated))!;
   if (LibrarySearch.Find([LibrarySearch.Entry.Capture(restored)], "iron man", true, "", "", [], CancellationToken.None).Films.Single() != restored)
    throw new Exception("O título original deve continuar pesquisável após carregar o catálogo salvo.");
+  var marvel = new LibrarySearch.StudioIndex([new(1726, "Homem de Ferro", "Iron Man", "2008")]);
+  var dc = new LibrarySearch.StudioIndex([new(268, "Batman", "Batman", "1989")]);
+  var release = new Movie { Title = "Homem de Ferro (2008) 1080p Dual Áudio", PortalId = "e", SourceUrl = translated.SourceUrl };
+  var unrelated = new Movie { Title = "Marvel", PortalId = "f", SourceUrl = translated.SourceUrl };
+  var sequel = new Movie { Title = "Homem de Ferro 2 (2008)", PortalId = "g", SourceUrl = translated.SourceUrl };
+  var linked = new Movie { Title = "Batman (1989)", TmdbUrl = "https://www.themoviedb.org/movie/10138", PortalId = "h" };
+  var batman = new Movie { Title = "O Cavaleiro", TmdbUrl = "https://www.themoviedb.org/movie/268-batman", PortalId = "i" };
+  var brands = search.Concat(new[] { otherYear, release, unrelated, sequel, linked, batman }.Select(LibrarySearch.Entry.Capture)).ToArray();
+  var marvelMatches = LibrarySearch.Find(brands, "marvel", true, "catalogo.example.org", "", [], CancellationToken.None, marvel);
+  var dcMatches = LibrarySearch.Find(brands, "dc", true, "", "", [], CancellationToken.None, dc);
+  var seriesOnly = LibrarySearch.Find(brands, "marvel", true, "", "series", [], CancellationToken.None, marvel);
+  var nextPage = LibrarySearch.Find(brands, "marvel", true, "catalogo.example.org", "", [], CancellationToken.None, marvel, 1);
+  if (!marvelMatches.Films.ToHashSet().SetEquals([translated, release]) || marvelMatches.FilmCount != 2 ||
+      dcMatches.Films.Single() != batman || seriesOnly.HasTitles || nextPage.Films.Single() != release || nextPage.FilmCount != 2)
+   throw new Exception("Busca por estúdio deve cruzar créditos, títulos e ano sem misturar sites, séries, homônimos ou continuações.");
   var activity=new PlayerActivity();activity.Touch(100);if(activity.Hide(3099,true,false)||!activity.Hide(3100,true,false)||activity.Hide(10000,false,false)||activity.Hide(10000,true,true))throw new Exception("Controles devem permanecer acessíveis em pausa e durante interação");activity.Touch(10000);if(activity.Hide(10001,true,false))throw new Exception("Entrada deve revelar os controles imediatamente");
   Console.WriteLine("PASS: limites visuais, capa por hash/título/ano, categorias da busca e inatividade do player.");
  }

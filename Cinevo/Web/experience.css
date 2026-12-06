@@ -199,3 +199,7 @@
   .resume-play { transition: none }
   .library-add-notice.visible { animation: none }
 }
+.detail-trailer .trailer-stage { width: min(100%, 720px); margin-block: 12px; }
+.detail-trailer .trailer-tools { justify-content: flex-start; gap: 8px; }
+.detail-trailer .trailer-state { margin: 5px 0 10px; }
+#search-results .search-content > .button { margin-top: 18px; }

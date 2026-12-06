@@ -18,10 +18,10 @@ internal sealed class TransferArtworkIndex
 internal static class LibrarySearch
 {
     internal readonly record struct Entry(Movie Movie, string Title, string? OriginalTitle, string SeriesTitle, string Year,
-        string Genre, string MediaType, int? Season, int? Episode, string Source, string Catalog, bool Online, List<string> Cast)
+        string Genre, string MediaType, int? Season, int? Episode, string Source, string Catalog, bool Online, List<string> Cast, string TmdbUrl)
     {
         internal static Entry Capture(Movie movie) => new(movie, movie.Title, movie.OriginalTitle, movie.SeriesTitle, movie.Year,
-            movie.Genre, movie.MediaType, movie.Season, movie.Episode, movie.SourceUrl, movie.ImportedFrom, movie.IsOnline, movie.CastNames);
+            movie.Genre, movie.MediaType, movie.Season, movie.Episode, movie.SourceUrl, movie.ImportedFrom, movie.IsOnline, movie.CastNames, movie.TmdbUrl);
 
         internal ImportedTitle Kind() => ImportedTitle.Describe(new Movie
         {
@@ -32,9 +32,36 @@ internal static class LibrarySearch
     }
 
     internal sealed record SiteCount(string Name, int Count);
-    internal sealed record Result(Movie[] Films, Movie[] Series, Movie[] Episodes, string[] People, SiteCount[] Sites)
+    internal sealed record Result(Movie[] Films, Movie[] Series, Movie[] Episodes, string[] People, SiteCount[] Sites, int FilmCount)
     {
         internal bool HasTitles => Films.Length > 0 || Series.Length > 0 || Episodes.Length > 0;
+    }
+
+    internal sealed class StudioIndex(IEnumerable<TmdbClient.StudioFilm> films)
+    {
+        private readonly HashSet<int> ids = films.Select(film => film.Id).ToHashSet();
+        private readonly ILookup<string, TmdbClient.StudioFilm> titles = films
+            .SelectMany(film => new[] { CoverService.Normalize(film.Title), CoverService.Normalize(film.OriginalTitle) }
+                .Where(title => title.Length > 0).Distinct().Select(title => (Title: title, Film: film)))
+            .ToLookup(row => row.Title, row => row.Film);
+
+        internal bool Matches(Entry entry)
+        {
+            if (TmdbClient.RouteFromUrl(entry.TmdbUrl) is { } route)
+                return route.StartsWith("movie/", StringComparison.Ordinal) && int.TryParse(route.AsSpan(6), out var id) && ids.Contains(id);
+
+            var parsed = Scanner.Parse(entry.Title.Replace('/', ' ').Replace('\\', ' ') + ".mkv");
+            var year = entry.Year.Length == 4 ? entry.Year : parsed.Year;
+            return MatchTitle(entry.Title, year) || MatchTitle(entry.OriginalTitle ?? "", year) ||
+                (parsed.Title != entry.Title && MatchTitle(parsed.Title, year));
+        }
+
+        private bool MatchTitle(string title, string year)
+        {
+            if (title.Length == 0) return false;
+            var candidates = titles[CoverService.Normalize(title)];
+            return year.Length > 0 ? candidates.Any(film => film.Year == year) : candidates.Take(2).Count() == 1;
+        }
     }
 
     internal static string SiteName(string address)
@@ -74,7 +101,7 @@ internal static class LibrarySearch
     }
 
     internal static Result Find(Entry[] source, string normalizedQuery, bool imports, string site, string type,
-        IReadOnlyList<TmdbClient.SearchAlias> aliases, CancellationToken token)
+        IReadOnlyList<TmdbClient.SearchAlias> aliases, CancellationToken token, StudioIndex? studio = null, int offset = 0)
     {
         var sites = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var translated = aliases.Select(alias => (Name: CoverService.Normalize(alias.Title), Alias: alias)).ToArray();
@@ -89,6 +116,13 @@ internal static class LibrarySearch
                 var host = entry.Site;
                 sites[host] = sites.GetValueOrDefault(host) + 1;
                 if (site.Length > 0 && !host.Equals(site, StringComparison.OrdinalIgnoreCase)) continue;
+            }
+            if (studio != null)
+            {
+                if (type == "series" || !studio.Matches(entry)) continue;
+                var film = entry.Kind();
+                if (film.Type == "movie") matches.Add((entry, film, 0));
+                continue;
             }
             var title = CoverService.Normalize(entry.Title);
             var original = entry.OriginalTitle == null ? "" : CoverService.Normalize(entry.OriginalTitle);
@@ -122,10 +156,11 @@ internal static class LibrarySearch
         }
         var ordered = matches.OrderBy(match => match.Rank).ThenBy(match => match.Entry.Title, StringComparer.CurrentCultureIgnoreCase).ToArray();
         var tv = ordered.Where(match => match.Kind.Type == "series").ToArray();
+        var films = ordered.Where(match => match.Kind.Type != "series").ToArray();
         return new(
-            ordered.Where(match => match.Kind.Type != "series").Take(60).Select(match => match.Entry.Movie).ToArray(),
+            films.Skip(offset).Take(60).Select(match => match.Entry.Movie).ToArray(),
             tv.DistinctBy(match => CoverService.Normalize(match.Kind.Series)).Take(60).Select(match => match.Entry.Movie).ToArray(),
             tv.Where(match => match.Kind.Episode != null).Take(60).Select(match => match.Entry.Movie).ToArray(),
-            people.ToArray(), sites.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase).Select(pair => new SiteCount(pair.Key, pair.Value)).ToArray());
+            people.ToArray(), sites.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase).Select(pair => new SiteCount(pair.Key, pair.Value)).ToArray(), films.Length);
     }
 }

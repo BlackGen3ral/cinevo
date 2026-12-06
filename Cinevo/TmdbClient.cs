@@ -72,6 +72,46 @@ internal sealed class TmdbClient : IDisposable
     public async Task<Credit[]> PersonCreditsAsync(int id,CancellationToken token){using var json=await GetAsync("person/"+id+"/combined_credits?language=pt-BR",token);return Items(json.RootElement,"cast").Where(c=>Text(c,"media_type") is "movie" or "tv").Select(c=>{var movie=Text(c,"media_type")=="movie";var date=Text(c,movie?"release_date":"first_air_date");return new Credit((movie?"movie/":"tv/")+Number(c,"id"),Text(c,movie?"title":"name"),date.Length>=4?date[..4]:"");}).ToArray();}
 
     internal sealed record SearchAlias(string Title, string Year, string MediaType, string OriginalTitle = "");
+    internal sealed record StudioFilm(int Id, string Title, string OriginalTitle, string Year);
+
+    internal async Task<StudioFilm[]> StudioFilmsAsync(string companies, int[] collections, CancellationToken token)
+    {
+        static StudioFilm[] ReadFilms(JsonElement root, string property) => Items(root, property).Select(item =>
+        {
+            var date = Text(item, "release_date");
+            return new StudioFilm(Number(item, "id"), Text(item, "title"), Text(item, "original_title"),
+                date.Length >= 4 ? date[..4] : "");
+        }).Where(film => film.Id > 0).ToArray();
+
+        async Task<StudioFilm[]> Discover()
+        {
+            async Task<(int Pages, StudioFilm[] Films)> ReadPage(int page)
+            {
+                using var json = await GetAsync("discover/movie?language=pt-BR&include_adult=false&include_video=false&with_companies=" +
+                    Uri.EscapeDataString(companies) + "&page=" + page, token).ConfigureAwait(false);
+                return (Math.Min(500, Number(json.RootElement, "total_pages")), ReadFilms(json.RootElement, "results"));
+            }
+
+            var first = await ReadPage(1).ConfigureAwait(false);
+            var results = new List<StudioFilm>(first.Films);
+            for (var next = 2; next <= first.Pages; next += 3)
+            {
+                var pages = await Task.WhenAll(Enumerable.Range(next, Math.Min(3, first.Pages - next + 1))
+                    .Select(ReadPage)).ConfigureAwait(false);
+                foreach (var page in pages) results.AddRange(page.Films);
+            }
+            return results.ToArray();
+        }
+
+        async Task<StudioFilm[]> ReadCollection(int id)
+        {
+            using var json = await GetAsync($"collection/{id}?language=pt-BR", token).ConfigureAwait(false);
+            return ReadFilms(json.RootElement, "parts");
+        }
+
+        var lists = await Task.WhenAll(collections.Select(ReadCollection).Append(Discover())).ConfigureAwait(false);
+        return lists.SelectMany(films => films).DistinctBy(film => film.Id).ToArray();
+    }
 
     internal async Task<SearchAlias[]> SearchAliasesAsync(string query, CancellationToken token)
     {
