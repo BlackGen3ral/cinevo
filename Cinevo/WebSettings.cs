@@ -29,7 +29,7 @@ public partial class MainWindow
                         library.ExternalTorrentClient, library.TorrentBackground, integratedTorrentAvailable = IntegratedTorrentClient.Available,
                         port = current?.Port ?? 8080, username = current?.Username ?? "admin",
                         noPassword = current?.LocalWithoutPassword ?? true,
-                        showNews = Updater.IsInstalled && (!File.Exists(Path.Combine(Library.DataDirectory, "news-version")) ||
+                        showNews = (!File.Exists(Path.Combine(Library.DataDirectory, "news-version")) ||
                             File.ReadAllText(Path.Combine(Library.DataDirectory, "news-version")) != Updater.CurrentVersion) };
                 case "settings-news-seen":
                     Directory.CreateDirectory(Library.DataDirectory);

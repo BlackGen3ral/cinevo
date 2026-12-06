@@ -1,3 +1,3 @@
 ## Recursos adicionados
 
-- Painel de novidades com cartões, transições suaves e histórico expansível por versão.
+- O botão Novidades ganha um ponto animado quando uma nova versão é instalada e o ponto some ao abrir o painel.

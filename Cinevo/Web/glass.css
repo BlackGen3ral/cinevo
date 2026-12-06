@@ -218,9 +218,35 @@ dialog::backdrop{background:#02040bb8;backdrop-filter:blur(5px)}
 #news-status { margin: 8px 0 }
 #news-status:empty { display: none }
 #news-more { margin-top: 12px }
+#open-news[data-news-unread]::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  inset-inline-end: 11px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  transform: translateY(-50%);
+  animation: news-indicator 1.9s ease-out 3;
+  pointer-events: none;
+}
+.sidebar-collapsed #open-news[data-news-unread]::after {
+  top: 8px;
+  inset-inline-end: 7px;
+  transform: none;
+}
+@media (max-width: 760px) {
+  #open-news[data-news-unread]::after { top: 5px; inset-inline-end: 4px; transform: none }
+}
+@keyframes news-indicator {
+  0%, 100% { box-shadow: 0 0 0 0 transparent }
+  22% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 60%, transparent) }
+  65% { box-shadow: 0 0 0 7px transparent }
+}
 @keyframes news-open { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: translateY(0) } }
 @media (prefers-reduced-motion: reduce) {
-  #news-dialog[open], .release-note[open] .release-body { animation: none }
+  #news-dialog[open], .release-note[open] .release-body, #open-news[data-news-unread]::after { animation: none }
   #news-dialog .news-tabs button, .release-heading, .release-heading::after { transition: none }
 }
 .profile-tile{background:linear-gradient(145deg,#d8dcff0c,#d1baff05);border-color:#d4ceff28;box-shadow:inset 0 1px 0 #fff1}

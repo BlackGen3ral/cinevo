@@ -245,8 +245,16 @@ async function openNews() {
   if (!$('#news-dialog').open) {
     selectNewsTab(false);
     $('#news-dialog').showModal();
+    newsOpened = true;
+    setNewsIndicator(false);
+    transferAction('settings-news-seen').catch(() => {});
   }
-  transferAction('settings-news-seen').catch(() => {});
+}
+let newsOpened = false;
+function setNewsIndicator(unread) {
+  const control = $('#open-news');
+  control.toggleAttribute('data-news-unread', unread);
+  control.setAttribute('aria-label', unread ? 'Novidades da versão ainda não vistas' : 'Novidades');
 }
 let newsMotion;
 function selectNewsTab(history) {
@@ -283,6 +291,6 @@ $('#news-more').onclick = loadHistory;
 setTimeout(async () => {
   try {
     const data = await transferAction('settings-read');
-    if (data.showNews && !document.querySelector('dialog[open]')) openNews();
+    if (!newsOpened) setNewsIndicator(data.showNews === true);
   } catch { }
 }, 1500);
