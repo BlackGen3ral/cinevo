@@ -1,8 +1,31 @@
 (function () {
   let apiPromise;
   let stopActivePlayer;
-  const previews = new WeakMap();
-  const previewSeconds = 15;
+  let stopHover;
+  const trailerActions = new WeakMap();
+  const hoverTrailers = new Map();
+  const hoverDelay = 650;
+
+  function videoIds(values) {
+    if (!Array.isArray(values)) return [];
+    return [...new Set(values.filter(id => typeof id === 'string' && /^[A-Za-z0-9_-]{11}$/.test(id)))].slice(0, 6);
+  }
+
+  function trailerFrame(movie, id, preview = false) {
+    const frame = node('iframe');
+    frame.title = (preview ? 'Prévia de ' : 'Trailer de ') + movie.title;
+    frame.allow = preview ? 'autoplay; encrypted-media' : 'autoplay; encrypted-media; fullscreen; picture-in-picture';
+    frame.allowFullscreen = !preview;
+    frame.referrerPolicy = 'strict-origin-when-cross-origin';
+    if (preview) frame.tabIndex = -1;
+    const url = new URL('https://www.youtube-nocookie.com/embed/' + id);
+    url.search = new URLSearchParams({
+      enablejsapi: '1', origin: location.origin, playsinline: '1', rel: '0', autoplay: '0', mute: '1',
+      ...(preview ? { controls: '0', disablekb: '1', fs: '0' } : {})
+    });
+    frame.src = url.href;
+    return frame;
+  }
 
   function youtubeApi() {
     if (window.YT?.Player) return Promise.resolve(window.YT);
@@ -40,6 +63,7 @@
   }
 
   function openPlayer(movie, ids) {
+    stopHover?.();
     const view = smartDialog('Trailer · ' + movie.title);
     const { dialog, body, status } = view;
     dialog.classList.add('trailer-dialog');
@@ -49,7 +73,7 @@
     mountPlayer(body, status, movie, ids);
   }
 
-  function mountPlayer(body, status, movie, ids, clip = 0, trigger = null) {
+  function mountPlayer(body, status, movie, ids) {
     stopActivePlayer?.();
     const dialog = body.closest('dialog');
     const stage = node('div', 'trailer-stage');
@@ -63,18 +87,13 @@
       choices.append(option);
     });
 
-    let player, frame, timer, clipTimer;
-    let clipEnded = false;
+    let player, frame, timer;
     let audioOn = false;
     let index = 0;
     const tried = new Set();
     const play = button('Reproduzir', 'primary', () => {
       if (player.getPlayerState() === 1) player.pauseVideo();
-      else {
-        if (clipEnded) player.seekTo(0, true);
-        clipEnded = false;
-        player.playVideo();
-      }
+      else player.playVideo();
     });
     const audio = button('Ativar áudio', 'secondary', () => {
       audioOn = !audioOn;
@@ -96,13 +115,6 @@
       load(index, true);
     });
     controls.append(play, audio, choices, reload);
-    if (clip) controls.append(
-      button('Trailer completo', 'secondary', () => openPlayer(movie, ids)),
-      button('Fechar prévia', 'secondary', () => {
-        stop();
-        trigger?.focus();
-      })
-    );
     status.classList.add('trailer-state');
     status.hidden = false;
     body.append(stage, controls);
@@ -113,7 +125,6 @@
 
     function clearVideo() {
       clearTimeout(timer);
-      clearInterval(clipTimer);
       const previous = player;
       player = null;
       frame = null;
@@ -132,7 +143,6 @@
       clearVideo();
       stage.remove();
       controls.remove();
-      if (clip) status.textContent = clip + ' s · Começa sem som';
       if (stopActivePlayer === stop) stopActivePlayer = null;
     }
     const observer = new MutationObserver(() => {
@@ -152,21 +162,10 @@
       audio.disabled = true;
       audioOn = false;
       syncAudio();
-      clipEnded = false;
       status.textContent = 'Carregando o trailer…';
 
-      const currentFrame = node('iframe');
+      const currentFrame = trailerFrame(movie, ids[index]);
       frame = currentFrame;
-      frame.title = (clip ? 'Prévia de ' : 'Trailer de ') + movie.title;
-      frame.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
-      frame.allowFullscreen = true;
-      frame.referrerPolicy = 'strict-origin-when-cross-origin';
-      const url = new URL('https://www.youtube-nocookie.com/embed/' + ids[index]);
-      url.search = new URLSearchParams({
-        enablejsapi: '1', origin: location.origin, playsinline: '1', rel: '0', autoplay: '0', mute: '1',
-        ...(clip ? { end: String(clip), controls: '0', disablekb: '1' } : {})
-      });
-      frame.src = url.href;
       stage.append(frame);
 
       const current = () => stage.isConnected && (!dialog || dialog.open) && frame === currentFrame;
@@ -184,14 +183,12 @@
             event.target.mute();
             play.disabled = false;
             audio.disabled = false;
-            status.textContent = clip ? clip + ' s · Começa sem som' : 'Trailer pronto para assistir.';
-            if (trigger && document.activeElement === trigger) play.focus({ preventScroll: true });
+            status.textContent = 'Trailer pronto para assistir.';
             if (start && !document.hidden) event.target.playVideo();
           },
           onError(event) {
             if (!current()) return;
             clearTimeout(timer);
-            clearInterval(clipTimer);
             play.disabled = true;
             audio.disabled = true;
             const unavailable = [100, 101, 150].includes(event.data);
@@ -205,24 +202,16 @@
               : 'O YouTube não conseguiu reproduzir esta prévia. Tente recarregar o vídeo.';
           },
           onAutoplayBlocked() {
-            if (current()) status.textContent = 'Use Reproduzir para iniciar a prévia.';
+            if (current()) status.textContent = 'Use Reproduzir para iniciar o trailer.';
           },
           onStateChange(event) {
             if (!current()) return;
-            clearInterval(clipTimer);
-            if (event.data === 0 && clip) finishClip();
             if (event.data === 1) {
               play.textContent = 'Pausar';
-              status.textContent = clip ? 'Prévia · ' + clip + ' s' : 'Reproduzindo no Cinevo';
-              if (clip) clipTimer = setInterval(() => {
-                if (event.target.getCurrentTime() >= clip) {
-                  finishClip();
-                  event.target.pauseVideo();
-                }
-              }, 250);
-            } else if (event.data !== 3 && !clipEnded) {
+              status.textContent = 'Reproduzindo no Cinevo';
+            } else if (event.data !== 3) {
               play.textContent = 'Reproduzir';
-              if (event.data === 2) status.textContent = clip ? 'Prévia pausada' : 'Trailer pausado';
+              if (event.data === 2) status.textContent = 'Trailer pausado';
             }
           }
         } });
@@ -233,40 +222,30 @@
       }
     }
 
-    function finishClip() {
-      clearInterval(clipTimer);
-      clipEnded = true;
-      play.textContent = 'Rever prévia';
-      status.textContent = 'Prévia concluída';
-    }
-
     load(0, true);
-    return stop;
   }
 
   function render(section, actions, movie, video, alternatives) {
-    const ids = [...new Set([video, ...(Array.isArray(alternatives) ? alternatives : [])]
-      .filter(id => typeof id === 'string' && /^[A-Za-z0-9_-]{11}$/.test(id)))].slice(0, 6);
+    const ids = videoIds([video, ...(Array.isArray(alternatives) ? alternatives : [])]);
+    if (ids.length) storeHoverTrailers(movie, Promise.resolve(ids));
 
-    const existing = previews.get(section);
+    const existing = trailerActions.get(section);
     const key = JSON.stringify([movie.id, ids]);
     if (existing?.key === key) {
       if (!actions.contains(existing.control)) actions.append(existing.control);
       return;
     }
-    existing?.stop?.();
     actions.querySelector('[data-trailer-action]')?.remove();
     section.replaceChildren();
 
-    const preview = { key };
-    const status = node('p', 'trailer-state', ids.length ? previewSeconds + ' s · Começa sem som' : movie.tmdbConfigured === false
+    const action = { key };
+    const status = node('p', 'trailer-state', movie.tmdbConfigured === false
       ? 'Conecte o TMDB em Configurações ou vincule uma prévia em Editar detalhes.'
       : 'Nenhuma prévia encontrada. Você pode buscar novamente ou conferir a identificação do título.');
     status.setAttribute('role', 'status');
-    const control = button(ids.length ? 'Ver prévia sem som' : 'Buscar trailer', 'secondary', async () => {
+    const control = button(ids.length ? 'Assistir trailer' : 'Buscar trailer', 'secondary', async () => {
       if (ids.length) {
-        preview.stop = mountPlayer(section, status, movie, ids, previewSeconds, control);
-        section.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+        openPlayer(movie, ids);
         return;
       }
 
@@ -274,7 +253,7 @@
       status.textContent = 'Buscando uma prévia…';
       try {
         await window.refreshMovieTrailer(movie, section, actions);
-        if (previews.get(section) === preview) status.textContent = 'Nenhuma prévia encontrada para este título.';
+        if (trailerActions.get(section) === action) status.textContent = 'Nenhum trailer encontrado para este título.';
         if (section.isConnected) actions.querySelector('[data-trailer-action]')?.focus({ preventScroll: true });
       } catch (error) {
         status.textContent = error.message;
@@ -284,11 +263,157 @@
     });
     if (ids.length) control.dataset.icon = 'play';
     control.dataset.trailerAction = 'true';
-    preview.control = control;
-    previews.set(section, preview);
+    action.control = control;
+    trailerActions.set(section, action);
     actions.append(control);
-    section.append(node('h3', '', 'Trailer'), status);
+    if (!ids.length) section.append(node('h3', '', 'Trailer'), status);
   }
 
-  window.CinevoTrailers = { render };
+  function storeHoverTrailers(movie, lookup) {
+    const key = movieDetailKey(movie);
+    if (hoverTrailers.size >= 100 && !hoverTrailers.has(key)) hoverTrailers.delete(hoverTrailers.keys().next().value);
+    hoverTrailers.set(key, { expires: Date.now() + 5 * 60_000, lookup });
+    return lookup;
+  }
+
+  function lookupHoverTrailers(movie) {
+    if (movie.customTrailer) return Promise.resolve(videoIds([movie.customTrailer]));
+    const key = movieDetailKey(movie);
+    const cached = hoverTrailers.get(key);
+    if (cached?.expires > Date.now()) return cached.lookup;
+    if (movie.tmdbConfigured === false) return Promise.resolve([]);
+    const lookup = transferAction('movie-trailer-preview', movie.id).then(videoIds).catch(() => []);
+    return storeHoverTrailers(movie, lookup);
+  }
+
+  function trailerSegments(duration) {
+    if (duration < 28) {
+      const start = Math.min(3, Math.max(0, duration - 15));
+      return [[start, Math.min(duration, start + 15)]];
+    }
+    const first = Math.round(duration * .28);
+    const second = Math.max(first + 9, Math.round(duration * .55));
+    return [[first, first + 8], [second, Math.min(second + 7, duration - 2)]];
+  }
+
+  function bindPreview(art, movie) {
+    let stop;
+    art.addEventListener('pointerenter', event => {
+      if (event.pointerType !== 'mouse' || art.clientWidth < 110 || document.hidden || document.querySelector('dialog[open]')) return;
+      stopHover?.();
+      stop = beginHover(art, movie);
+    });
+    art.addEventListener('pointerleave', () => stop?.());
+    art.addEventListener('pointerdown', () => stop?.());
+  }
+
+  function beginHover(art, movie) {
+    let stage, film, frame, timeout, tick;
+    let stopped = false;
+    const active = () => art.isConnected && art.matches(':hover') && !document.hidden && !document.querySelector('dialog[open]');
+    const observer = new MutationObserver(() => { if (!active()) stop(); });
+    observer.observe(document.body, { childList: true, subtree: true, attributeFilter: ['open'] });
+    const visible = new IntersectionObserver(([entry]) => { if (!entry.isIntersecting) stop(); });
+    visible.observe(art);
+    window.addEventListener('blur', stop);
+    document.addEventListener('visibilitychange', visibility);
+    const dwell = setTimeout(start, hoverDelay);
+    stopHover = stop;
+
+    function visibility() {
+      if (document.hidden) stop();
+    }
+
+    function clearFilm() {
+      clearTimeout(timeout);
+      clearInterval(tick);
+      const previous = film;
+      film = frame = null;
+      try { previous?.destroy(); } catch {}
+      stage?.replaceChildren();
+      stage?.classList.remove('is-playing');
+    }
+
+    function stop() {
+      if (stopped) return;
+      stopped = true;
+      clearTimeout(dwell);
+      clearFilm();
+      stage?.remove();
+      observer.disconnect();
+      visible.disconnect();
+      window.removeEventListener('blur', stop);
+      document.removeEventListener('visibilitychange', visibility);
+      if (stopHover === stop) stopHover = null;
+    }
+
+    async function start() {
+      if (!active()) return stop();
+      const ids = await lookupHoverTrailers(movie);
+      if (stopped || !active() || !ids.length) return stop();
+      try {
+        const YT = await youtubeApi();
+        if (stopped || !active()) return stop();
+        stage = node('span', 'hover-trailer');
+        stage.setAttribute('aria-hidden', 'true');
+        stage.style.setProperty('--preview-scale', Math.min(1, art.clientWidth / 352));
+        art.append(stage);
+        load(YT, ids.slice(0, 3), 0);
+      } catch {
+        stop();
+      }
+    }
+
+    function load(YT, ids, index) {
+      clearFilm();
+      const currentFrame = frame = trailerFrame(movie, ids[index], true);
+      stage.append(frame);
+      const current = () => !stopped && frame === currentFrame && active();
+      let segments, segment = 0;
+      timeout = setTimeout(stop, 28_000);
+      film = new YT.Player(frame, { events: {
+        onReady({ target }) {
+          if (!current()) return;
+          target.mute();
+          target.playVideo();
+        },
+        onError({ data }) {
+          if (!current()) return;
+          if ([100, 101, 150].includes(data) && index + 1 < ids.length) load(YT, ids, index + 1);
+          else stop();
+        },
+        onAutoplayBlocked() {
+          if (current()) stop();
+        },
+        onStateChange({ data, target }) {
+          if (!current()) return;
+          if (data === 0) return stop();
+          if (data !== 1 || tick) return;
+          tick = setInterval(() => {
+            if (!current()) return stop();
+            const duration = target.getDuration();
+            if (!Number.isFinite(duration) || duration <= 0) return;
+            if (!segments) {
+              segments = trailerSegments(duration);
+              if (segments[0][0]) target.seekTo(segments[0][0], true);
+            }
+            const [start, end] = segments[segment];
+            const position = target.getCurrentTime();
+            if (position < start - .35) return;
+            if (position >= end) {
+              segment++;
+              if (segment === segments.length) stop();
+              else target.seekTo(segments[segment][0], true);
+            } else {
+              stage.classList.add('is-playing');
+            }
+          }, 180);
+        }
+      } });
+    }
+
+    return stop;
+  }
+
+  window.CinevoTrailers = { render, bindPreview };
 })();

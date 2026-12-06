@@ -7,7 +7,7 @@ public partial class MainWindow
     {
         if(command.Name=="tv-stop"){tv?.Stop();tv=null;library.EnableTv=false;library.Save();return null;}
         if(command.Name=="tv-start"&&tv==null){
-            var server=new TvWeb((search,page,profile)=>Dispatcher.InvokeAsync(()=>WebCatalog("library",search,page,24,null,null,CheckViewer(string.IsNullOrEmpty(profile)?null:profile))).Task,id=>ReadWebCoverAsync(id,true),
+            var server=new TvWeb((search,page,profile)=>Dispatcher.InvokeAsync(()=>WebCatalog("library",search,page,24,null,null,CheckViewer(string.IsNullOrEmpty(profile)?null:profile))).Task.Unwrap(),id=>ReadWebCoverAsync(id,true),
                 id=>Dispatcher.InvokeAsync(()=>webMovies.TryGetValue(id,out var m)&&library.Movies.Contains(m)&&!m.ImportedOnly?(m.HasLocalFile?m.Path:RemoteFiles.IsPublicHttps(m.StreamUrl)?m.StreamUrl:null):null).Task,
                 (id,position,duration,favorite,profile)=>Dispatcher.InvokeAsync(()=>{
                     if(!webMovies.TryGetValue(id,out var m)||!library.Movies.Contains(m)||m.ImportedOnly)return;
@@ -30,7 +30,7 @@ public partial class MainWindow
                     if(operation=="next"){var following=ImportedTitle.NextEpisode(m,library.Movies.Where(v=>!v.ImportedOnly));return following==null?null:WebMovieFor(following,CheckViewer(string.IsNullOrEmpty(profile)?null:profile));}
                     if(operation=="series")return SeriesHub(id,CheckViewer(string.IsNullOrEmpty(profile)?null:profile),!m.ImportedOnly);
                     return await SeriesActionAsync(new("series-season",id,null,false));
-                }).Task.Unwrap(),ReadSeasonPosterAsync,(search,page,profile)=>Dispatcher.InvokeAsync(()=>WebCatalog("imports",search,page,24,null,null,CheckViewer(string.IsNullOrEmpty(profile)?null:profile))).Task,(command,session)=>Dispatcher.InvokeAsync(()=>TvDownloadAsync(command,session)).Task.Unwrap(),ReadTimelinePreview,ReadProfilePhotoAsync);
+                }).Task.Unwrap(),ReadSeasonPosterAsync,(search,page,profile)=>Dispatcher.InvokeAsync(()=>WebCatalog("imports",search,page,24,null,null,CheckViewer(string.IsNullOrEmpty(profile)?null:profile))).Task.Unwrap(),(command,session)=>Dispatcher.InvokeAsync(()=>TvDownloadAsync(command,session)).Task.Unwrap(),ReadTimelinePreview,ReadProfilePhotoAsync);
             try{await server.StartAsync(lifetime.Token);}catch{server.Stop();throw;}tv=server;library.EnableTv=true;library.Save();
         }
         if(command.Name=="tv-code")tv?.Rotate();

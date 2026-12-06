@@ -2,7 +2,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF><UseWindowsForms>true</UseWindowsForms><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>
-    <Version>0.1.73-beta.74</Version><ApplicationIcon>Assets\cinevo.ico</ApplicationIcon>
+    <Version>0.1.74-beta.75</Version><ApplicationIcon>Assets\cinevo.ico</ApplicationIcon>
     <AssemblyName>Cinevo</AssemblyName><Product>Cinevo</Product>
     <PublishSingleFile>false</PublishSingleFile>
     <DebugType>none</DebugType>

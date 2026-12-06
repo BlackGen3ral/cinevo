@@ -22,6 +22,17 @@ internal sealed record ImportedTitle(string Type, string Series, int? Season, in
 
     private static int? Parse(Match match) => int.TryParse(match.Groups["n"].Value, out var number) ? number : null;
 
+    internal static (string Title, string Year)? FilmKey(string title, string year)
+    {
+        title = Regex.Split(title, @"\s+(?:\d{3,4}p|4k|WEB[ .-]?(?:DL|Rip)|Blu[ .-]?Ray|Dual [ÁA]udio|Dublado(?: e Legendado)?|Legendado|Torrent)\b",
+            RegexOptions.IgnoreCase)[0].TrimEnd(' ', '.', '-', '–', '|');
+        var embedded = Regex.Match(title, @"(?:\s+|\s*[\[(])((?:19|20)\d{2})[\])]?$");
+        if (!Regex.IsMatch(year, @"\A(?:19|20)\d{2}\z")) year = embedded.Groups[1].Value;
+        if (embedded.Success && embedded.Groups[1].Value == year) title = title[..embedded.Index];
+        var normalized = CoverService.Normalize(title);
+        return year.Length > 0 && normalized.Length > 0 ? (normalized, year) : null;
+    }
+
     internal string EpisodeName(Movie movie)
     {
         if (Episode == null) return "";

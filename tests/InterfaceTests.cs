@@ -42,9 +42,17 @@ internal static class InterfaceTests
   var dcMatches = LibrarySearch.Find(brands, "dc", true, "", "", [], CancellationToken.None, dc);
   var seriesOnly = LibrarySearch.Find(brands, "marvel", true, "", "series", [], CancellationToken.None, marvel);
   var nextPage = LibrarySearch.Find(brands, "marvel", true, "catalogo.example.org", "", [], CancellationToken.None, marvel, 1);
-  if (!marvelMatches.Films.ToHashSet().SetEquals([translated, release]) || marvelMatches.FilmCount != 2 ||
-      dcMatches.Films.Single() != batman || seriesOnly.HasTitles || nextPage.Films.Single() != release || nextPage.FilmCount != 2)
+  if (marvelMatches.Films.Single() != translated || marvelMatches.FilmCount != 1 ||
+      dcMatches.Films.Single() != batman || seriesOnly.HasTitles || nextPage.HasTitles || nextPage.FilmCount != 1)
    throw new Exception("Busca por estúdio deve cruzar créditos, títulos e ano sem misturar sites, séries, homônimos ou continuações.");
+  var spiderman = new Movie { Title = "Homem-Aranha 2 (2004)", OriginalTitle = "Spider-Man 2", PortalId = "x" };
+  var duplicate = new Movie { Title = "Spider-Man 2", Year = "2004", PortalId = "y", PortalCoverUrl = "https://example.org/cover.jpg" };
+  var remake = new Movie { Title = "Homem-Aranha 2 (2023)", PortalId = "z" };
+  var withoutYear = new Movie { Title = "Homem-Aranha 2", PortalId = "w" };
+  var unique = LibrarySearch.UniqueFilms(new[] { spiderman, duplicate, remake, withoutYear }
+      .Select(movie => LibrarySearch.FilmEntry.Capture(LibrarySearch.Entry.Capture(movie))).ToArray());
+  if (!unique.ToHashSet().SetEquals([duplicate, remake, withoutYear]))
+   throw new Exception("A lista deve reunir aliases do mesmo ano, preferir a capa disponível e preservar títulos de outros anos.");
   var activity=new PlayerActivity();activity.Touch(100);if(activity.Hide(3099,true,false)||!activity.Hide(3100,true,false)||activity.Hide(10000,false,false)||activity.Hide(10000,true,true))throw new Exception("Controles devem permanecer acessíveis em pausa e durante interação");activity.Touch(10000);if(activity.Hide(10001,true,false))throw new Exception("Entrada deve revelar os controles imediatamente");
   Console.WriteLine("PASS: limites visuais, capa por hash/título/ano, categorias da busca e inatividade do player.");
  }

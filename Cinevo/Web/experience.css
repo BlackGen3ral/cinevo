@@ -199,7 +199,8 @@
   .resume-play { transition: none }
   .library-add-notice.visible { animation: none }
 }
-.detail-trailer .trailer-stage { width: min(100%, 720px); margin-block: 12px; }
-.detail-trailer .trailer-tools { justify-content: flex-start; gap: 8px; }
-.detail-trailer .trailer-state { margin: 5px 0 10px; }
+.hover-trailer { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; overflow: hidden; pointer-events: none; opacity: 0; background: #080912e6; transition: opacity 180ms ease; }
+.hover-trailer.is-playing { opacity: 1; }
+.hover-trailer iframe { position: absolute; top: 50%; left: 50%; width: 352px; height: 200px; border: 0; transform: translate(-50%, -50%) scale(var(--preview-scale, 1)); }
+@media (prefers-reduced-motion: reduce) { .hover-trailer { transition: none; } }
 #search-results .search-content > .button { margin-top: 18px; }

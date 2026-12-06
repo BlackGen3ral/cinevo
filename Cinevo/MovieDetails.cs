@@ -25,7 +25,7 @@ public partial class MainWindow
         return (title, year);
     }
 
-    private async Task<object> MovieDetailsAsync(Movie movie, bool refresh=false)
+    private static (string Title, string Year, string? Route) MovieMetadataKey(Movie movie)
     {
         var (title, year) = MetadataTitle(movie);
         var kind = movie.IsOnline ? ImportedTitle.Describe(movie) : null;
@@ -34,6 +34,13 @@ public partial class MainWindow
             title = kind.Series;
             if (kind.Season is int season) title += $" Temporada {season}";
         }
+        return (title, year, TmdbClient.RouteFromUrl(movie.TmdbUrl) ?? TmdbClient.RouteFromUrl(movie.SourceUrl));
+    }
+
+    private async Task<object> MovieDetailsAsync(Movie movie, bool refresh=false)
+    {
+        var key = MovieMetadataKey(movie);
+        var (title, year, _) = key;
         var synopsis = movie.CustomSynopsis.Length > 0 ? movie.CustomSynopsis : movie.Description;
         var trailer = MovieTrailer.FromUrl(movie.TrailerUrl)?.VideoId;
         var tmdbState = "disconnected";
@@ -44,20 +51,8 @@ public partial class MainWindow
             if (credential.Length > 0)
             {
                 tmdbState = "unmatched";
-                var key = (title, year, TmdbClient.RouteFromUrl(movie.TmdbUrl) ?? TmdbClient.RouteFromUrl(movie.SourceUrl));
                 if(refresh) tmdbCache.Remove(key);
-                if (!tmdbCache.TryGetValue(key, out var lookup))
-                {
-                    if (tmdbCache.Count >= 150) tmdbCache.Clear();
-                    tmdbCache[key] = lookup = LookupTmdbAsync(credential, key);
-                }
-                TmdbDetails? details;
-                try { details = await lookup; }
-                catch
-                {
-                    if (tmdbCache.TryGetValue(key, out var active) && active == lookup) tmdbCache.Remove(key);
-                    throw;
-                }
+                var details = await CachedTmdbAsync(credential, key);
                 if (details != null)
                 {
                     var cast=details.Cast.Select(p=>p.Name).Distinct().ToList();var castChanged=!movie.CastNames.SequenceEqual(cast);movie.CastNames=cast;
@@ -86,6 +81,32 @@ public partial class MainWindow
                 tmdbError = ex is InvalidDataException ? ex.Message : "O TMDB está indisponível no momento. Tente novamente ao reabrir os detalhes." };
         }
         return await WikiMovieDetailsAsync(movie, title, synopsis, trailer, tmdbState);
+    }
+
+    private async Task<string[]> MoviePreviewVideosAsync(Movie movie)
+    {
+        if (MovieTrailer.FromUrl(movie.TrailerUrl) is { } saved) return [saved.VideoId];
+        var key = MovieMetadataKey(movie);
+        var credential = TmdbClient.ReadCredential();
+        if (credential.Length > 0 && await CachedTmdbAsync(credential, key) is { } details)
+            return details.TrailerIds ?? (details.TrailerId is { } id ? [id] : []);
+        return detailCache.TryGetValue((key.Title, movie.Year), out var cached) && cached.Trailer is { } trailer
+            ? [trailer.VideoId] : [];
+    }
+
+    private async Task<TmdbDetails?> CachedTmdbAsync(string credential, (string Title, string Year, string? Route) key)
+    {
+        if (!tmdbCache.TryGetValue(key, out var lookup))
+        {
+            if (tmdbCache.Count >= 150) tmdbCache.Clear();
+            tmdbCache[key] = lookup = LookupTmdbAsync(credential, key);
+        }
+        try { return await lookup; }
+        catch
+        {
+            if (tmdbCache.TryGetValue(key, out var active) && active == lookup) tmdbCache.Remove(key);
+            throw;
+        }
     }
 
     private async Task<TmdbDetails?> LookupTmdbAsync(string credential, (string Title, string Year, string? Route) key)

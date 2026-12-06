@@ -353,6 +353,8 @@ function resumeOverlay(movie, control, title) {
 }
 
 function movieCard(movie, resume = false) {
+  const hasProgress = !movie.watched && movie.resumeMilliseconds >= 1000;
+  resume = resume && hasProgress;
   const imported = state.section === 'imports';
   const card = node('article', resume ? 'card resume-card' : imported ? 'card import-card' : 'card');
   card.dataset.movie = movie.id;
@@ -375,7 +377,7 @@ function movieCard(movie, resume = false) {
     const info = selectionInfo(movie, imported);
     if (info) art.append(info);
   }
-  if (!movie.watched && movie.progress > 0) {
+  if (hasProgress && movie.progress > 0) {
     const progress = node('progress');
     progress.max = 100;
     progress.value = movie.progress;
@@ -389,6 +391,7 @@ function movieCard(movie, resume = false) {
   if (meta) text.append(node('small', '', meta));
   open.append(art, text);
   card.append(open);
+  if (!resume) window.CinevoTrailers?.bindPreview(art, movie);
   if (!resume && state.section === 'library' && movie.mediaType !== 'series' && movie.canPlay) {
     const play = command(movie.resumeMilliseconds > 1000 && !movie.watched ? 'Continuar' : 'Assistir',
       'secondary', 'play', movie.id);

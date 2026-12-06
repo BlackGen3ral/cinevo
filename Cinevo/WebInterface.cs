@@ -26,7 +26,7 @@ public partial class MainWindow
             if (web == null)
             {
                 var server = new LocalWeb(
-                    (section, search, page, limit, site, type) => Dispatcher.InvokeAsync(() => WebCatalog(section, search, page, limit, site, type)).Task,
+                    (section, search, page, limit, site, type) => Dispatcher.InvokeAsync(() => WebCatalog(section, search, page, limit, site, type)).Task.Unwrap(),
                     command => Dispatcher.InvokeAsync(() => DispatchWebActionAsync(command)).Task.Unwrap(),
                     ReadWebCoverAsync,
                     () => Dispatcher.InvokeAsync<object>(() => new
@@ -131,21 +131,41 @@ public partial class MainWindow
         }
     }
 
-    private object WebCatalog(string section, string search, int page, int limit, string? site, string? type, string? viewer=null)
+    private sealed record ImportRow(LibrarySearch.Entry Entry, ImportedTitle Kind, string Site, object Key);
+    private (int Revision, Task<ImportRow[]>? Rows) importRows;
+
+    private Task<ImportRow[]> ReadImportRowsAsync()
+    {
+        if (importRows.Revision == webRevision && importRows.Rows is { } cached) return cached;
+        var snapshot = library.Movies.Where(movie => movie.IsOnline).Select(LibrarySearch.Entry.Capture).ToArray();
+        var rows = Task.Run(() =>
+        {
+            var entries = snapshot.Select(entry => (Entry: entry, Kind: entry.Kind())).ToArray();
+            var keys = LibrarySearch.FilmKeys(entries.Where(row => row.Kind.Type == "movie")
+                .Select(row => LibrarySearch.FilmEntry.Capture(row.Entry)).ToArray());
+            return entries.Select(row => new ImportRow(row.Entry, row.Kind, row.Entry.Site,
+                keys.GetValueOrDefault(row.Entry.Movie) ?? row.Entry.Movie)).ToArray();
+        });
+        importRows = (webRevision, rows);
+        return rows;
+    }
+
+    private async Task<object> WebCatalog(string section, string search, int page, int limit, string? site, string? type, string? viewer=null)
     {
         var profile=CheckViewer(viewer??library.ActiveViewer);
         var saved = library.Movies.Where(movie => !movie.ImportedOnly).ToList();
         var imports = library.Movies.Where(movie => movie.IsOnline).ToList();
         var libraryImports = section == "library" && site == "imported";
-        var importGroups = section == "imports" ? imports.Select(movie => (Movie: movie, Site: SourceSite(movie), Info: ImportedTitle.Describe(movie))).ToArray() : [];
+        var importGroups = section == "imports" ? await ReadImportRowsAsync() : [];
         var collection = section switch
         {
             "imports" => importGroups.Where(item => string.IsNullOrEmpty(site) || item.Site == site)
-                .Where(item => string.IsNullOrEmpty(type) || item.Info.Type == type)
-                .OrderBy(item => item.Site, StringComparer.OrdinalIgnoreCase).ThenBy(item => item.Info.Type)
-                .ThenBy(item => item.Info.Series, StringComparer.CurrentCultureIgnoreCase)
-                .ThenBy(item => item.Info.Season ?? -1).ThenBy(item => item.Info.Episode ?? -1)
-                .ThenByDescending(item => item.Movie.Added).Select(item => item.Movie),
+                .Where(item => string.IsNullOrEmpty(type) || item.Kind.Type == type)
+                .GroupBy(item => item.Key).Select(group => group.MaxBy(row => (row.Entry.ImportPriority, row.Entry.Added))!)
+                .OrderBy(item => item.Site, StringComparer.OrdinalIgnoreCase).ThenBy(item => item.Kind.Type)
+                .ThenBy(item => item.Kind.Series, StringComparer.CurrentCultureIgnoreCase)
+                .ThenBy(item => item.Kind.Season ?? -1).ThenBy(item => item.Kind.Episode ?? -1)
+                .ThenByDescending(item => item.Entry.Added).Select(item => item.Entry.Movie),
             "favorites" => library.Movies.Where(movie => Viewers.Get(movie,profile,library.ActiveViewer).Favorite)
                 .OrderBy(movie => movie.Title, StringComparer.CurrentCultureIgnoreCase),
             "continue" => saved.Where(movie => !movie.Watched && movie.ResumeMilliseconds > 30000).OrderByDescending(movie => movie.Added),
@@ -419,10 +439,20 @@ public partial class MainWindow
         {
             if (command.Id == null || !webMovies.TryGetValue(command.Id, out var selected) || !library.Movies.Contains(selected))
                 throw new InvalidDataException("Filme indisponível.");
-            var identity = FilmIdentity(selected);
-            return library.Movies.Where(movie => movie.IsOnline && RemoteFiles.IsPublicHttps(movie.SourceUrl) &&
-                (movie == selected || identity != null && FilmIdentity(movie) == identity))
-                .OrderByDescending(movie => movie == selected).DistinctBy(movie => movie.SourceUrl).Select(WebMovie).ToArray();
+            var rows = await ReadImportRowsAsync();
+            var selectedEntry = LibrarySearch.Entry.Capture(selected);
+            var selectedRow = rows.FirstOrDefault(row => row.Entry.Movie == selected);
+            var studios = studioSearchCache.Values.Select(value => (Index: value.Index, Id: value.Index.Identify(selectedEntry)))
+                .Where(value => value.Id.HasValue).ToArray();
+            var sources = await Task.Run(() => rows.Where(row => row.Kind.Type == "movie" &&
+                    (selectedRow != null && Equals(row.Key, selectedRow.Key) ||
+                     studios.Any(studio => studio.Index.Identify(row.Entry) == studio.Id)))
+                .Select(row => row.Entry.Movie).ToArray());
+            if (selectedRow == null && FilmIdentity(selected) is { } identity)
+                sources = rows.Where(row => row.Kind.Type == "movie" && ImportedTitle.FilmKey(row.Entry.Title, row.Entry.Year) == identity)
+                    .Select(row => row.Entry.Movie).ToArray();
+            return sources.Prepend(selected).Where(movie => movie.IsOnline && RemoteFiles.IsPublicHttps(movie.SourceUrl))
+                .DistinctBy(movie => movie.SourceUrl).Select(WebMovie).ToArray();
         }
         if (command.Name == "series-episodes")
         {
@@ -455,10 +485,11 @@ public partial class MainWindow
         if (command.Name.StartsWith("smart-", StringComparison.Ordinal)) return await SmartActionAsync(command);
         if (command.Name.StartsWith("settings-", StringComparison.Ordinal)) return await WebSettingsAsync(command);
         if (command.Name.StartsWith("torrent-", StringComparison.Ordinal)) return await TorrentActionAsync(command);
-        if (command.Name is "movie-details" or "movie-details-refresh")
+        if (command.Name is "movie-details" or "movie-details-refresh" or "movie-trailer-preview")
         {
             if (command.Id == null || !webMovies.TryGetValue(command.Id, out var movie) || !library.Movies.Contains(movie))
                 throw new InvalidDataException("O título não está mais disponível.");
+            if (command.Name == "movie-trailer-preview") return await MoviePreviewVideosAsync(movie);
             return await MovieDetailsAsync(movie,command.Name=="movie-details-refresh");
         }
         if (command.Name == "hero-slide")

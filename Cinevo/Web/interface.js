@@ -101,7 +101,7 @@ window.organizedSearch=async query=>{
       let offset = data.nextOffset;
       const setCount = total => count.textContent = scope + ' · ' + total.toLocaleString('pt-BR') + (total === 1 ? ' filme' : ' filmes');
       setCount(data.filmCount);
-      grid.append(...data.films.map(movieCard));
+      grid.append(...data.films.map(movie => movieCard(movie)));
       if (!data.films.length && !data.studioStatus) grid.append(node('p', 'meta', 'Nenhum filme identificado com os filtros atuais.'));
       const more = button('Mostrar mais filmes', 'secondary', async () => {
         const page = searchFetch = new AbortController();
@@ -115,7 +115,7 @@ window.organizedSearch=async query=>{
           if (next.studioStatus) return;
           setCount(next.filmCount);
           state.movies.push(...next.films);
-          const cards = next.films.map(movieCard);
+          const cards = next.films.map(movie => movieCard(movie));
           grid.append(...cards);
           more.hidden = offset >= next.filmCount || !cards.length;
           cards[0]?.querySelector('button')?.focus();
@@ -135,7 +135,7 @@ window.organizedSearch=async query=>{
     }
     const notes = [scope, data.translated ? 'Correspondência pelo título original' : '', 'Até 60 títulos por categoria'];
     searchContent.replaceChildren(node('h1','','Resultados para “'+query+'”'),node('p','meta',notes.filter(Boolean).join(' · ')));
-    const category=(title,movies)=>{const section=node('section','search-category'),grid=node('div','grid');section.append(node('h2','',title+' · '+movies.length));if(movies.length)grid.append(...movies.map(movieCard));else grid.append(node('p','meta','Nenhum título encontrado.'));section.append(grid);searchContent.append(section);return section;};
+    const category=(title,movies)=>{const section=node('section','search-category'),grid=node('div','grid');section.append(node('h2','',title+' · '+movies.length));if(movies.length)grid.append(...movies.map(movie => movieCard(movie)));else grid.append(node('p','meta','Nenhum título encontrado.'));section.append(grid);searchContent.append(section);return section;};
     if (!imports || type !== 'series') category('Filmes',data.films);
     if (!imports || type !== 'movie') { category('Séries',data.series); category('Episódios',data.episodes); }
     const people=node('section','search-category');people.append(node('h2','','Pessoas do elenco'));const list=node('div','people-results');people.append(list);searchContent.append(people);
