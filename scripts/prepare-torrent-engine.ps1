@@ -27,3 +27,4 @@ $libtorrent = Get-PinnedFile $wheelName "https://files.pythonhosted.org/packages
 [IO.Compression.ZipFile]::ExtractToDirectory($python, $Destination, $true)
 [IO.Compression.ZipFile]::ExtractToDirectory($libtorrent, $Destination, $true)
 Copy-Item -LiteralPath (Join-Path $root 'Cinevo/TorrentEngine/worker.py') -Destination $Destination -Force
+Copy-Item -LiteralPath (Join-Path $root 'Cinevo/TorrentEngine/libtorrent-COPYING.txt') -Destination $Destination -Force

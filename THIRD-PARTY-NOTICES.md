@@ -19,7 +19,7 @@ O código do Cinevo continua disponível sob a licença MIT. As licenças dos co
 A pasta `torrent-engine` inclui a distribuição embutida do CPython 3.13.17 para Windows x64 e a distribuição oficial de libtorrent 2.1.3 para CPython 3.13, redistribuídas sem alterar os binários. A comunicação com o Cinevo usa os canais de entrada e saída do processo local.
 
 - Python Software Foundation. A licença da distribuição está em `torrent-engine/LICENSE.txt`. [CPython 3.13.17](https://www.python.org/downloads/release/python-31317/)
-- libtorrent-rasterbar, Arvid Norberg e colaboradores, sob licença BSD. Os avisos acompanham a distribuição em `torrent-engine/libtorrent-2.1.3.dist-info`. [Distribuição Python de libtorrent](https://pypi.org/project/libtorrent/2.1.3/) · [Código-fonte de libtorrent](https://github.com/arvidn/libtorrent)
+- libtorrent-rasterbar, Arvid Norberg e colaboradores, sob licença BSD. A licença está em `torrent-engine/libtorrent-COPYING.txt`. [Distribuição Python de libtorrent](https://pypi.org/project/libtorrent/2.1.3/) · [Código-fonte de libtorrent 2.1.3](https://github.com/arvidn/libtorrent/tree/v2.1.3)
 
 ## Wikipédia / Wikimedia
 
