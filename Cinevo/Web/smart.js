@@ -1,8 +1,16 @@
 let smartFilters = {};
 const smartCall = (name, id, data = {}) => transferAction(name, id, JSON.stringify(data));
-function smartDialog(title) {
-  const dialog = node('dialog', 'smart-dialog');
-  const header = node('div', 'settings-heading'); header.append(node('h2','',title), button('Fechar','secondary',()=>dialog.close()));
+function smartDialog(title, icon = '') {
+  const dialog = node('dialog', icon ? 'smart-dialog cine-surface surface-dialog' : 'smart-dialog');
+  const heading = node('h2', '', title);
+  const close = button(icon ? '' : 'Fechar', icon ? 'surface-close' : 'secondary', () => dialog.close());
+  const header = node('div', icon ? 'surface-header' : 'settings-heading');
+  if (icon) {
+    dialog.setAttribute('aria-label', title);
+    close.setAttribute('aria-label', 'Fechar');
+    close.dataset.icon = 'close';
+  }
+  header.append(icon ? surfaceHeading(heading, icon) : heading, close);
   const body = node('div', 'smart-body'); const status = node('p','meta'); status.setAttribute('role','status');
   dialog.append(header,body,status); document.body.append(dialog); dialog.addEventListener('close',()=>dialog.remove(),{once:true}); dialog.showModal();
   return {dialog,body,status};
@@ -51,7 +59,7 @@ async function openStorage() {
   }catch(error){view.status.textContent=error.message;}};await load();
 }
 function openDownloadLimits() {
-  const view=smartDialog('Fila e velocidade');const form=node('form','smart-grid');view.body.append(form);
+  const view=smartDialog('Fila e velocidade', 'download');const form=node('form','smart-grid');view.body.append(form);
   const active=smartField(form,'Downloads simultâneos',2,'number');active.min=1;active.max=100;
   const limit=smartField(form,'Limite global de download (KiB/s; 0 = ilimitado)',0,'number');
   view.body.append(node('p','meta','Esses controles alteram a fila e o limite global do motor de downloads. O agendamento de início está nas opções de cada transferência.'));
@@ -59,7 +67,7 @@ function openDownloadLimits() {
   smartSubmit(form,'Aplicar ao qBittorrent',async()=>{await smartCall('smart-limits',null,{active:+active.value,limit:Math.round(+limit.value)});view.status.textContent='Fila e limite aplicados.';},view.status);
 }
 async function organizeTorrent(hash) {
-  const view=smartDialog('Organizar download');const actions=node('div','actions');view.body.append(actions);
+  const view=smartDialog('Organizar download', 'download');const actions=node('div','actions');view.body.append(actions);
   for(const [label,direction] of [['Prioridade alta','topPrio'],['Fim da fila','bottomPrio']])actions.append(button(label,'secondary',async()=>{try{await smartCall('smart-torrent-priority',hash,{direction});view.status.textContent='Prioridade alterada.';}catch(error){view.status.textContent=error.message;}}));
   const schedule=node('form','smart-grid');view.body.append(schedule);const at=smartField(schedule,'Iniciar em (Cinevo precisa estar aberto ou em segundo plano)','','datetime-local');at.required=true;
   smartSubmit(schedule,'Pausar e agendar início',async()=>{await smartCall('smart-torrent-schedule',hash,{at:new Date(at.value).toISOString()});view.status.textContent='Início agendado. O download está pausado.';refreshTransfers(true);},view.status);

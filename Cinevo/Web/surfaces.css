@@ -1,0 +1,144 @@
+.cine-surface {
+  --panel-edge: #d4dcff26;
+  --panel-fill: linear-gradient(145deg, #d6dcff0a, #d6dcff03);
+  --panel-raised: #171e31;
+  --panel-field: #0d1321;
+  --panel-radius: 15px;
+  --control-radius: 10px;
+  --control-glass: linear-gradient(145deg, #d3daff0f, #d3daff06);
+  --control-accent: color-mix(in srgb, var(--accent) 15%, #151b2d);
+  --control-focus: color-mix(in srgb, var(--accent) 45%, transparent);
+  --surface-padding: clamp(16px, 3.5vw, 30px);
+  --surface-background: radial-gradient(ellipse at 8% 0%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 58%),
+    linear-gradient(155deg, #191f33, #101422 76%);
+  --state-good: #9be3ce;
+  --state-wait: #f4d59f;
+  --state-error: #ffbac9;
+}
+
+dialog.surface-dialog, #details.surface-dialog {
+  max-height: min(88dvh, 920px);
+  padding: var(--surface-padding);
+  border: 1px solid var(--panel-edge);
+  border-radius: 24px;
+  background: var(--surface-background);
+  color: var(--text);
+  box-shadow: 0 28px 95px #03050dc9, inset 0 1px 0 #ffffff0c;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+dialog.surface-dialog[open] { animation: surface-in 260ms cubic-bezier(.18,.75,.24,1) both }
+#settings-dialog.surface-dialog, #news-dialog.surface-dialog {
+  width: min(820px, calc(100vw - 28px));
+}
+#details.surface-dialog {
+  width: min(1080px, calc(100vw - 28px));
+  padding: 0;
+}
+#movie-editor.surface-dialog { padding: 0 }
+
+.surface-header, .surface-heading { display: flex; align-items: center; gap: 12px; min-width: 0 }
+.surface-header { justify-content: space-between; margin: 0 0 18px }
+.surface-heading > div { min-width: 0 }
+.surface-heading :is(h1,h2) {
+  margin: 0; color: var(--text); font-size: clamp(21px, 3vw, 27px);
+  font-weight: 650; line-height: 1.18; letter-spacing: -.035em; overflow-wrap: anywhere;
+}
+.surface-emblem, .surface-close {
+  width: 38px; height: 38px; display: grid; place-items: center; flex: none;
+  border: 1px solid var(--panel-edge); border-radius: var(--control-radius);
+}
+.surface-emblem { background: var(--control-accent); color: var(--accent) }
+.surface-emblem[data-icon]::before, .surface-close[data-icon]::before { font-size: 16px }
+.surface-close { padding: 0; background: var(--control-glass); color: var(--text); cursor: pointer }
+.surface-close:hover { background: var(--control-accent); border-color: var(--control-focus) }
+.surface-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.cine-surface [data-icon="save"]::before { content: "\e74e" / "" }
+.cine-surface [data-icon="edit"]::before { content: "\e70f" / "" }
+
+.cine-surface :is(.button, .transfer-menu > summary) {
+  min-height: 40px; gap: 8px; padding: 8px 13px;
+  border-radius: var(--control-radius); font-size: 12px; line-height: 1.25;
+}
+.cine-surface :is(.button.secondary, .transfer-menu > summary) {
+  background: var(--control-glass); border-color: var(--panel-edge); color: var(--text);
+}
+.cine-surface :is(.button.secondary, .transfer-menu > summary):hover:not(:disabled) {
+  background: var(--control-accent); border-color: var(--control-focus);
+}
+.cine-surface .button[data-icon]::before, .cine-surface .surface-tabs [data-icon]::before,
+.cine-surface .transfer-menu [data-icon]::before, .release-link[data-icon]::before { font-size: 14px }
+.cine-surface .surface-tabs {
+  display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; margin: 0 0 16px;
+  border: 1px solid var(--panel-edge); border-radius: calc(var(--control-radius) + 3px); background: var(--panel-field);
+}
+.cine-surface :is(.surface-tabs button,.transfer-filters button) {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  min-height: 34px; padding: 6px 10px; border: 1px solid transparent;
+  border-radius: calc(var(--control-radius) - 2px); background: transparent; font-size: 12px;
+}
+.cine-surface :is(.surface-tabs button,.transfer-filters button):hover { background: var(--control-glass) }
+.cine-surface :is(.surface-tabs [aria-selected="true"],.transfer-filters [aria-pressed="true"]) {
+  border-color: var(--control-focus); background: var(--control-accent); color: var(--text);
+}
+
+.cine-surface :is(.settings-card,.detail-synopsis,.detail-seasons,.detail-trailer,.tmdb-credits,.detail-tools,
+  .transfer-card,.transfer-summary-card,.transfer-create,.transfer-toolbar,.transfer-filters,.source-group,.news-category,
+  .release-note,.movie-editor-cover,.movie-editor-group) {
+  border: 1px solid var(--panel-edge); border-radius: var(--panel-radius);
+  background: var(--panel-fill); box-shadow: inset 0 1px 0 #ffffff08;
+}
+.cine-surface :is(.settings-card h3,.detail-information h3,#torrent-summary strong) { color: var(--text) }
+.cine-surface :is(.settings-card,.detail-information,.transfer-toolbar) :is(input:not([type="checkbox"]):not([type="range"]),select,textarea) {
+  border-color: var(--panel-edge); border-radius: var(--control-radius);
+  background-color: var(--panel-field); color: var(--text);
+}
+.cine-surface input[type="checkbox"] { accent-color: var(--accent) }
+
+#details .detail-header { background-color: var(--panel-raised) }
+#details .detail-intro > .surface-heading { gap: 9px }
+#details .detail-intro .surface-emblem { width: 31px; height: 31px }
+#details .surface-heading h2 { line-height: 1.13 }
+#details .dialog-close { z-index: 3 }
+#details .detail-information { background: none; gap: 14px; padding: var(--surface-padding) }
+#details .detail-story { display: grid; min-width: 0; gap: 14px }
+#details :is(.detail-synopsis,.detail-seasons,.detail-trailer,.tmdb-credits,.detail-tools) {
+  padding: clamp(13px, 2.4vw, 20px); margin: 0;
+}
+#details .detail-tools > summary { color: var(--text) }
+#details .detail-intro .metadata { margin-top: 12px }
+.source-dialog.surface-dialog > .surface-header {
+  position: sticky; z-index: 3; top: calc(-1 * var(--surface-padding));
+  padding-block: 7px; background: var(--panel-raised);
+  border-bottom: 1px solid var(--panel-edge);
+}
+dialog.source-dialog .source-option {
+  border-color: var(--panel-edge); border-radius: var(--panel-radius); background: var(--panel-fill);
+}
+dialog.source-dialog .source-cta { border-color: var(--control-focus); background: var(--control-accent); color: var(--text) }
+
+#downloads.cine-surface .transfer-header {
+  align-items: center; margin: 0 0 16px; padding: clamp(14px, 2.4vw, 22px);
+  border: 1px solid var(--panel-edge); border-radius: var(--panel-radius); background: var(--surface-background);
+}
+#downloads.cine-surface #downloads-title { display: block; font-size: clamp(21px, 3vw, 27px) }
+#downloads.cine-surface #torrent-summary .transfer-summary-card { border-radius: var(--panel-radius); background: var(--panel-fill) }
+#downloads .transfer-toolbar { padding: 12px; margin: 14px 0 9px }
+#downloads .transfer-filters { width: fit-content; padding: 4px; margin-bottom: 16px }
+#downloads .transfer-badge { --status-color: var(--accent); color: var(--status-color);
+  border-color: color-mix(in srgb, var(--status-color) 29%, transparent);
+  background: color-mix(in srgb, var(--status-color) 10%, transparent) }
+#downloads .transfer-badge[data-status="done"] { --status-color: var(--state-good) }
+#downloads .transfer-badge[data-status="wait"] { --status-color: var(--state-wait) }
+#downloads .transfer-badge[data-status="error"] { --status-color: var(--state-error) }
+#downloads .transfer-track > span { background: linear-gradient(90deg, var(--button-b), var(--accent)) }
+#downloads .transfer-card[data-status="done"] .transfer-track > span { background: var(--state-good) }
+#downloads .transfer-art .surface-emblem { opacity: 1 }
+.release-link { display: inline-flex; align-items: center; gap: 6px }
+
+@keyframes surface-in { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: translateY(0) } }
+@media (prefers-reduced-motion: reduce) {
+  dialog.surface-dialog[open] { animation: none }
+}
+.tv-mode .cine-surface .surface-close { min-width: 48px; min-height: 48px }
+.tv-mode .cine-surface :is(.button,.surface-tabs button,.transfer-filters button) { min-height: 48px; font-size: 14px }

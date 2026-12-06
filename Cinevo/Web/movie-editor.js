@@ -3,7 +3,7 @@ async function openMovieEditor(id, trigger) {
   const details = $('#details');
   const wasInDetails = details.open;
   const wasEpisode = details.dataset.episode === 'true';
-  const view = smartDialog('Editar detalhes');
+  const view = smartDialog('Editar detalhes', 'edit');
   const dialog = view.dialog;
   dialog.id = 'movie-editor';
   dialog.setAttribute('aria-label', 'Editar detalhes do título');
@@ -25,8 +25,8 @@ async function openMovieEditor(id, trigger) {
       return;
     }
     view.status.textContent = '';
-    dialog.querySelector('.settings-heading').firstElementChild.append(node('small', 'editor-current-title', data.fields.title));
-    const close = dialog.querySelector('.settings-heading button');
+    dialog.querySelector('.surface-heading h2').after(node('small', 'editor-current-title', data.fields.title));
+    const close = dialog.querySelector('.surface-close');
     const form = node('form', 'movie-editor-form');
     const layout = node('div', 'movie-editor-layout');
     const art = node('aside', 'movie-editor-cover');

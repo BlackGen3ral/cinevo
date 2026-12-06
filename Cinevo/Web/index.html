@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="/experience.css">
   <link rel="stylesheet" href="/desktop-player.css">
   <link rel="stylesheet" href="/movie-editor.css">
+  <link rel="stylesheet" href="/surfaces.css">
   <script src="/cinevo.js" defer></script>
   <script src="/settings.js" defer></script>
   <script src="/downloads.js" defer></script>
@@ -83,18 +84,21 @@
     <div id="import-tools" role="group" aria-label="Filtros dos filmes importados" hidden></div>
   </header>
   <main id="main" tabindex="-1" aria-busy="true">
-    <section id="downloads" hidden aria-labelledby="downloads-title">
-      <div class="transfer-header">
-        <div><h1 id="downloads-title">Downloads</h1><p id="torrent-engine-label">Downloads do Cinevo neste PC.</p></div>
+    <section id="downloads" class="cine-surface" hidden aria-labelledby="downloads-title">
+      <div class="transfer-header surface-header">
+        <div class="surface-heading">
+          <span class="surface-emblem" data-icon="download" aria-hidden="true"></span>
+          <div><h1 id="downloads-title">Downloads</h1><p id="torrent-engine-label">Downloads do Cinevo neste PC.</p></div>
+        </div>
         <div class="actions">
-          <button id="torrent-open" class="button secondary" hidden>Abrir qBittorrent</button>
-          <button id="torrent-configure" class="button secondary">Configurar downloads</button>
+          <button id="torrent-open" class="button secondary" data-icon="external" hidden>Abrir qBittorrent</button>
+          <button id="torrent-configure" class="button secondary" data-icon="settings">Configurar downloads</button>
         </div>
       </div>
       <p id="torrent-connection" class="transfer-status" role="status"></p>
       <details class="transfer-create"><summary>Adicionar download por link magnet</summary><form id="torrent-form" hidden>
         <label for="torrent-magnet">Adicionar link magnet</label>
-        <div><input id="torrent-magnet" type="text" maxlength="4096" placeholder="magnet:?…" required><button class="button accent" type="submit">Baixar</button></div>
+        <div><input id="torrent-magnet" type="text" maxlength="4096" placeholder="magnet:?…" required><button class="button accent" type="submit" data-icon="download">Baixar</button></div>
       </form>
       </details>
       <p id="torrent-message" role="status"></p>
@@ -121,24 +125,33 @@
   <footer class="statusbar">
     <span id="status" role="status"></span>
   </footer>
-  <dialog id="details" aria-labelledby="detail-title">
-    <button class="dialog-close" aria-label="Fechar detalhes" data-icon="close"></button>
+  <dialog id="details" class="cine-surface surface-dialog" aria-labelledby="detail-title">
+    <button class="dialog-close surface-close" type="button" aria-label="Fechar detalhes" data-icon="close"></button>
     <div id="detail-content"></div>
   </dialog>
-  <dialog id="diagnostic-dialog" aria-labelledby="diagnostic-title"><div class="settings-heading"><h2 id="diagnostic-title">Diagnóstico do download</h2><button id="diagnostic-close" class="button secondary">Fechar</button></div><div id="diagnostic-result" role="status"></div></dialog>
-  <dialog id="settings-dialog" aria-labelledby="settings-title">
-    <div class="settings-heading"><div><h2 id="settings-title">Configurações</h2><p>Seu Cinevo, do seu jeito.</p></div><button id="settings-close" class="button secondary" aria-label="Fechar configurações">Fechar</button></div>
-    <div class="settings-tabs" role="tablist" aria-label="Configurações">
-      <button id="tab-general" role="tab" data-settings-tab="general" aria-controls="settings-general" aria-selected="true">Geral</button>
-      <button id="tab-connection" role="tab" data-settings-tab="connection" aria-controls="settings-connection" aria-selected="false">Downloads</button>
-      <button id="tab-tmdb" role="tab" data-settings-tab="tmdb" aria-controls="settings-tmdb" aria-selected="false">TMDB</button>
+  <dialog id="diagnostic-dialog" class="cine-surface surface-dialog" aria-labelledby="diagnostic-title">
+    <div class="surface-header">
+      <div class="surface-heading"><span class="surface-emblem" data-icon="info" aria-hidden="true"></span><h2 id="diagnostic-title">Diagnóstico do download</h2></div>
+      <button id="diagnostic-close" class="surface-close" type="button" data-icon="close" aria-label="Fechar diagnóstico"></button>
+    </div>
+    <div id="diagnostic-result" role="status"></div>
+  </dialog>
+  <dialog id="settings-dialog" class="cine-surface surface-dialog" aria-labelledby="settings-title">
+    <div class="surface-header">
+      <div class="surface-heading"><span class="surface-emblem" data-icon="settings" aria-hidden="true"></span><h2 id="settings-title">Configurações</h2></div>
+      <button id="settings-close" class="surface-close" type="button" data-icon="close" aria-label="Fechar configurações"></button>
+    </div>
+    <div class="settings-tabs surface-tabs" role="tablist" aria-label="Configurações">
+      <button id="tab-general" role="tab" data-settings-tab="general" data-icon="settings" aria-controls="settings-general" aria-selected="true">Geral</button>
+      <button id="tab-connection" role="tab" data-settings-tab="connection" data-icon="download" aria-controls="settings-connection" aria-selected="false">Downloads</button>
+      <button id="tab-tmdb" role="tab" data-settings-tab="tmdb" data-icon="catalog" aria-controls="settings-tmdb" aria-selected="false">TMDB</button>
     </div>
     <section id="settings-general" role="tabpanel" aria-labelledby="tab-general">
       <form id="settings-preferences" class="settings-card">
         <h3>Preferências</h3>
         <label class="setting-toggle"><span><strong>Atualizações automáticas</strong><small>Baixar novas versões quando estiverem disponíveis.</small></span><input id="setting-auto-update" type="checkbox"></label>
         <label class="setting-toggle"><span><strong>Buscar informações dos filmes</strong><small>Usar título e ano para encontrar capas, sinopses e trailers.</small></span><input id="setting-auto-covers" type="checkbox"></label>
-        <button class="button primary" type="submit">Salvar preferências</button>
+        <button class="button primary" type="submit" data-icon="save">Salvar preferências</button>
       </form>
       <section class="settings-card"><h3>Biblioteca</h3><div class="actions"><button class="button secondary" data-command="add-folder">Adicionar pasta</button><button class="button secondary" data-command="folders">Gerenciar pastas</button><button id="settings-backup" class="button secondary">Exportar cópia</button><button id="settings-data" class="button secondary">Abrir pasta de dados</button></div><button id="settings-clear" class="button secondary danger-action">Limpar biblioteca</button></section>
       <section class="settings-card"><h3 id="settings-version">Cinevo · Beta</h3><div class="actions"><button class="button primary" data-command="update">Atualizar e reiniciar</button><button id="settings-news" class="button secondary">Ver novidades</button></div><p>Player integrado com LibVLC / VideoLAN. Licenças disponíveis na pasta do aplicativo.</p></section>
@@ -150,7 +163,7 @@
         <select id="setting-torrent-engine"><option value="integrated">Cinevo integrado</option><option value="external">qBittorrent externo</option></select>
         <label id="torrent-background-setting" class="setting-toggle"><span>Continuar baixando em segundo plano ao fechar a janela</span><input id="setting-torrent-background" type="checkbox"></label>
         <p id="settings-torrent-summary">A fila integrada é salva no PC. Para encerrar os downloads em segundo plano, use o ícone do Cinevo na bandeja do Windows.</p>
-        <button class="button primary" type="submit">Salvar downloads</button>
+        <button class="button primary" type="submit" data-icon="save">Salvar downloads</button>
       </form>
       <form id="settings-torrent-form" class="settings-card" hidden><h3>Conexão com qBittorrent</h3><p>Ative a Interface Web no qBittorrent em 127.0.0.1. Para usar sem senha neste PC, marque “Bypass authentication for clients on localhost”.</p><label for="setting-port">Porta da Interface Web</label><input id="setting-port" type="number" min="1" max="65535" required>
         <label class="setting-toggle"><span>Conectar sem senha neste PC</span><input id="setting-no-password" type="checkbox"></label>
@@ -163,27 +176,27 @@
     </section>
     <p id="settings-status" role="status"></p>
   </dialog>
-  <dialog id="news-dialog" aria-labelledby="news-title">
-    <div class="news-header">
-      <div class="news-heading">
-        <span class="news-mark" aria-hidden="true"></span>
+  <dialog id="news-dialog" class="cine-surface surface-dialog" aria-labelledby="news-title">
+    <div class="surface-header">
+      <div class="surface-heading">
+        <span class="surface-emblem" data-icon="catalog" aria-hidden="true"></span>
         <h2 id="news-title">Novidades</h2>
       </div>
-      <button id="news-close" class="button secondary">Fechar</button>
+      <button id="news-close" class="surface-close" type="button" data-icon="close" aria-label="Fechar novidades"></button>
     </div>
-    <div class="news-tabs settings-tabs" role="tablist" aria-label="Atualizações">
-      <button id="news-current-tab" role="tab" aria-selected="true" aria-controls="news-current">Versão atual</button>
-      <button id="news-history-tab" role="tab" aria-selected="false" aria-controls="news-archive">Histórico</button>
+    <div class="news-tabs settings-tabs surface-tabs" role="tablist" aria-label="Atualizações">
+      <button id="news-current-tab" role="tab" data-icon="catalog" aria-selected="true" aria-controls="news-current">Versão atual</button>
+      <button id="news-history-tab" role="tab" data-icon="list" aria-selected="false" aria-controls="news-archive">Histórico</button>
     </div>
     <section id="news-current" class="news-panel" role="tabpanel" aria-labelledby="news-current-tab">
       <div class="news-release">
-        <h3>Cinevo 0.1.70</h3>
+        <h3>Cinevo 0.1.71</h3>
         <span class="news-beta">Beta</span>
       </div>
       <div class="news-groups">
         <section class="news-category" data-kind="added">
           <h4>Recursos adicionados</h4>
-          <ul><li>Capas maiores e mais limpas em Filmes importados. Ao focar uma capa, o Cinevo mostra as informações disponíveis, como resolução e idioma.</li><li>A busca e os filtros de site e categoria ficam no topo ao rolar. Cada filtro ativo pode ser limpo sem apagar a busca.</li></ul>
+          <ul><li>Detalhes, Downloads, Configurações e Novidades agora compartilham o estilo de ícones, botões e painéis e acompanham a cor escolhida no Cinevo.</li></ul>
         </section>
       </div>
     </section>
@@ -211,10 +224,12 @@
     </div>
     <p id="remove-status" role="status"></p>
   </dialog>
-  <dialog id="torrent-files" aria-labelledby="torrent-files-title">
-    <h2 id="torrent-files-title">Escolher vídeo</h2>
+  <dialog id="torrent-files" class="cine-surface surface-dialog" aria-labelledby="torrent-files-title">
+    <div class="surface-header">
+      <div class="surface-heading"><span class="surface-emblem" data-icon="play" aria-hidden="true"></span><h2 id="torrent-files-title">Escolher vídeo</h2></div>
+      <button id="close-torrent-files" type="button" class="surface-close" data-icon="close" aria-label="Fechar lista de vídeos"></button>
+    </div>
     <div id="torrent-file-list" class="transfer-files"></div>
-    <button id="close-torrent-files" type="button" class="button secondary">Fechar</button>
   </dialog>
   <dialog id="import-dialog" aria-labelledby="import-title">
     <button id="close-import" class="dialog-close" aria-label="Fechar importação" data-icon="close"></button>

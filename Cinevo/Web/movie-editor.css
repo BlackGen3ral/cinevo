@@ -1,5 +1,5 @@
 #movie-editor{width:min(925px,calc(100vw - 28px));max-height:min(90dvh,900px);padding:0;overflow:auto;overscroll-behavior:contain}
-#movie-editor>.settings-heading{position:sticky;top:0;z-index:2;align-items:center;margin:0;padding:17px clamp(16px,3.5vw,30px);background:#191e2ff5;border-bottom:1px solid var(--line)}
+#movie-editor>.surface-header{position:sticky;top:0;z-index:2;align-items:center;margin:0;padding:17px clamp(16px,3.5vw,30px);background:#191e2ff5;border-bottom:1px solid var(--line)}
 #movie-editor .editor-current-title{display:block;margin-top:5px;color:var(--muted);font-size:13px;font-weight:400;letter-spacing:0;overflow-wrap:anywhere}
 #movie-editor>.meta{margin:18px clamp(16px,3.5vw,30px)}
 .movie-editor-layout{display:grid;grid-template-columns:minmax(170px,220px) minmax(0,1fr);align-items:start;gap:20px;padding:20px clamp(16px,3.5vw,30px)}

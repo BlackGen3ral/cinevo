@@ -23,6 +23,17 @@ function node(tag, className, text) {
   return element;
 }
 
+function surfaceHeading(title, iconName) {
+  const heading = node('div', 'surface-heading');
+  const emblem = node('span', 'surface-emblem');
+  emblem.dataset.icon = iconName;
+  emblem.setAttribute('aria-hidden', 'true');
+  const copy = node('div', 'surface-title-copy');
+  copy.append(title);
+  heading.append(emblem, copy);
+  return heading;
+}
+
 function button(text, style, run) {
   const element = node('button', style ? 'button ' + style : '', text);
   element.type = 'button';
@@ -589,7 +600,7 @@ function showDetails(movie, episode = false) {
   const title = node('h2', '', movie.title);
   title.id = 'detail-title';
   const introduction = node('div', 'detail-intro');
-  introduction.append(title);
+  introduction.append(surfaceHeading(title, 'catalog'));
   const tags = [mediaLabel(movie), movie.year, movie.genre, movie.watched ? 'Assistido' : '', movie.rating ? '★ ' + movie.rating + '/5' : ''].filter(Boolean);
   if (tags.length) {
     const metadata = node('div', 'metadata detail-tags');
@@ -612,6 +623,7 @@ function showDetails(movie, episode = false) {
         mainActions.append(status);
       } finally { link.disabled = false; }
     });
+    link.dataset.icon = 'library';
     mainActions.append(link);
   }
   if (movie.hasDownloadOptions) {
@@ -621,7 +633,11 @@ function showDetails(movie, episode = false) {
     mainActions.querySelector('.playback-availability')?.after(download);
     if (!download.parentElement) mainActions.append(download);
   }
-  if (movie.importedOnly) mainActions.append(command('Adicionar à biblioteca', 'secondary', 'add-to-library', movie.id));
+  if (movie.importedOnly) {
+    const add = command('Adicionar à biblioteca', 'secondary', 'add-to-library', movie.id);
+    add.dataset.icon = 'add';
+    mainActions.append(add);
+  }
   introduction.append(mainActions);
   const downloads = isSameMovie && panel.querySelector('.source-downloads');
   if (downloads) introduction.append(downloads);
@@ -647,9 +663,11 @@ function showDetails(movie, episode = false) {
   management.append(tools);
   if(window.openWatchStatus)tools.append(button('Acompanhamento','secondary',()=>openWatchStatus(movie)));
   tools.append(button('Corrigir identificação / coleções', 'secondary', () => openIdentification(movie)));
-  tools.append(command(movie.favorite ? 'Remover favorito' : 'Favoritar', 'secondary', 'favorite', movie.id),
-    command(movie.watched ? 'Marcar como não assistido' : 'Marcar como assistido', 'secondary', 'watched', movie.id),
-    command('Editar detalhes', 'secondary', 'details', movie.id));
+  const favorite = command(movie.favorite ? 'Remover favorito' : 'Favoritar', 'secondary', 'favorite', movie.id);
+  favorite.dataset.icon = 'favorite';
+  const edit = command('Editar detalhes', 'secondary', 'details', movie.id);
+  edit.dataset.icon = 'edit';
+  tools.append(favorite, command(movie.watched ? 'Marcar como não assistido' : 'Marcar como assistido', 'secondary', 'watched', movie.id), edit);
   if (!movie.importedOnly) tools.append(button('Remover da biblioteca', 'secondary', () => {
     $('#details').close();
     confirmRemoval('Remover da biblioteca?', movie.title + (movie.isOnline

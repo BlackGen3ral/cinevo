@@ -48,7 +48,7 @@ function setText(element, value) {
 
 function createTransferCard(hash) {
  const card=node('article','transfer-card');card.dataset.hash=hash;card.setAttribute('aria-labelledby','transfer-title-'+hash);
- const artwork=node('div','transfer-art');const fallback=node('span','transfer-art-fallback','↓');fallback.setAttribute('aria-hidden','true');artwork.append(fallback);let coverKey='';
+ const artwork=node('div','transfer-art');const fallback=node('span','surface-emblem transfer-art-fallback');fallback.dataset.icon='download';fallback.setAttribute('aria-hidden','true');artwork.append(fallback);let coverKey='';
  const body=node('div','transfer-body'),title=node('h2');title.id='transfer-title-'+hash;
  const badge=node('span','transfer-badge'),header=node('div','transfer-card-header');header.append(title,badge);
  const percent=node('strong','transfer-percent'),bytes=node('span'),metrics=node('div','transfer-metrics');metrics.append(percent,bytes);
@@ -57,7 +57,7 @@ function createTransferCard(hash) {
  const foot=node('div','transfer-card-foot'),rates=node('p','transfer-note'),actions=node('div','transfer-actions');let mode;
  const control=button('','primary',event=>actOnTransfer(control.dataset.action,hash,event.currentTarget));
  const diagnose=button('Diagnóstico','secondary',()=>diagnoseTransfer(hash));diagnose.dataset.icon='info';
- const extra=node('details','menu transfer-menu'),toggle=node('summary','','Mais ações');toggle.setAttribute('aria-label','Mais ações para este download');extra.append(toggle);const menu=node('div');extra.append(menu);
+ const extra=node('details','menu transfer-menu'),toggle=node('summary','','Mais ações');toggle.dataset.icon='more';toggle.setAttribute('aria-label','Mais ações para este download');extra.append(toggle);const menu=node('div');extra.append(menu);
  const reannounce=button('Buscar pares novamente','secondary',event=>actOnTransfer('torrent-reannounce',hash,event.currentTarget));
  menu.append(button('Fila e episódios','secondary',()=>{extra.open=false;organizeTorrent(hash);}),reannounce,button('Remover da fila','secondary',()=>{extra.open=false;confirmRemoval('Remover transferência?',title.textContent+' sai da fila. Os arquivos ficam no PC.',async()=>{await transferAction('torrent-remove',hash);refreshTransfers(true);});}));
  actions.append(control,diagnose,extra);foot.append(actions);
@@ -74,7 +74,7 @@ function createTransferCard(hash) {
   const waiting=/meta|stalledDL/i.test(item.state||'')&&color==='wait';reannounce.hidden=!waiting;
   setText(rates,(item.scheduled?'Programado para '+new Date(item.scheduled).toLocaleString('pt-BR'):'')||item.fallback||(waiting?(peers===0?'A origem ainda não tem pares conectados. Consulte o diagnóstico para entender o motivo.':'Aguardando os pares enviarem os dados do torrent.'):color==='done'?'O vídeo está disponível no PC. Os arquivos são preservados ao remover da fila.':''));rates.hidden=!rates.textContent;
   const nextMode=color==='done'?'torrent-files':color==='paused'?'torrent-resume':'torrent-pause';card.dataset.status=color;
-  if(mode!==nextMode){mode=nextMode;control.dataset.action=mode;setText(control,mode==='torrent-files'?'Assistir agora':mode==='torrent-resume'?'Retomar download':'Pausar download');}
+  if(mode!==nextMode){mode=nextMode;control.dataset.action=mode;control.dataset.icon=mode==='torrent-pause'?'pause':'play';setText(control,mode==='torrent-files'?'Assistir agora':mode==='torrent-resume'?'Retomar download':'Pausar download');}
   control.hidden=color==='error'||/checking|moving|allocating/i.test(item.state||'');
  }};
 }
@@ -260,7 +260,7 @@ async function showSourceDownloads(movie, trigger) {
   if (existing) {
     if(existing.dataset.movie===movie.id){existing.closest('dialog').focus();return;}existing.closest('dialog').close();
   }
-  const view=smartDialog('Opções de download');view.dialog.classList.add('source-dialog');view.dialog.setAttribute('aria-label','Opções de download de '+movie.title);
+  const view=smartDialog('Opções de download', 'download');view.dialog.classList.add('source-dialog');view.dialog.setAttribute('aria-label','Opções de download de '+movie.title);
   const choices=node('div','source-downloads');choices.dataset.movie=movie.id;view.body.append(choices);
   const selected=node('div','source-selected'),cover=poster(movie);if(cover){selected.append(cover);imageObserver.observe(cover);}const selectedCopy=node('div');const availability=node('p','source-availability','Consultando fontes disponíveis…');selectedCopy.append(node('p','eyebrow','ESCOLHA SUA VERSÃO'),node('strong','',movie.title),availability);selected.append(selectedCopy);view.body.prepend(selected);
   const message = node('p', 'source-message');

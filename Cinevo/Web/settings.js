@@ -167,7 +167,6 @@ function releaseIcon(text) {
   for(const d of paths){const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',d);svg.append(path);}holder.append(svg);return holder;
 }
 for(const item of document.querySelectorAll('#news-current li')){const text=item.textContent;item.replaceChildren(releaseIcon(text),node('span','',text));}
-$('.news-mark').replaceWith(releaseIcon('Novidades'));
 function releaseSections(notes) {
   const groups = new Map();
   let category = '';
@@ -225,8 +224,9 @@ async function loadHistory() {
       link.href = release.url;
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
-      link.textContent = 'Ver no GitHub ↗';
+      link.textContent = 'Ver no GitHub';
       link.className = 'release-link';
+      link.dataset.icon = 'external';
       const groups = node('div', 'news-groups');
       groups.append(...releaseSections(release.notes || ''));
       const body = node('div', 'release-body');

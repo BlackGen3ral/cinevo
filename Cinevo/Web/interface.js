@@ -14,7 +14,7 @@ function applyVisualStyle(value) {
 }
 window.refreshVisualPrefs=async()=>applyVisualStyle(await transferAction('visual-read'));
 async function openAppearance(){
-  const view=smartDialog('Aparência e sons');view.dialog.id='appearance-dialog';
+  const view=smartDialog('Aparência e sons', 'settings');view.dialog.id='appearance-dialog';
   const original=await transferAction('visual-read');const form=node('form','smart-grid');view.body.append(form);
   const select=(label,name,options)=>{const wrap=node('label','smart-field',label),input=node('select');input.name=name;for(const [value,text] of options){const option=node('option','',text);option.value=value;input.append(option);}input.value=original[name];wrap.append(input);form.append(wrap);return input;};
   const covers=select('Tamanho das capas','covers',[['small','Pequenas'],['medium','Médias'],['large','Grandes']]);
