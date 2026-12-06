@@ -261,6 +261,13 @@ dialog > p { color: var(--muted); line-height: 1.6 }
 .release-note p { white-space: pre-wrap; overflow-wrap: anywhere }
 .release-note time { font-size: 12px; color: var(--muted) }
 #news-dialog li { margin-bottom: 9px; line-height: 1.6; font-size: 14px }
+.news-category { margin-top: 20px }
+.news-category h4 { margin: 0; font-size: 14px; color: var(--text) }
+.news-category[data-kind="added"] .news-icon { background: #58bba521; color: #9be3ce }
+.news-category[data-kind="fixed"] .news-icon { background: #e7b86a21; color: #f4d59f }
+#news-dialog .news-category ul { margin: 10px 0 0 }
+#news-dialog .news-category li { margin: 0 }
+#news-history { display: grid; gap: 12px }
 .transfer-card { padding: 16px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface) }
 .transfer-card h2 { font-size: 15px; margin: 0; overflow-wrap: anywhere }
 .transfer-badge { flex-shrink: 0; padding: 4px 7px; border-radius: 5px; background: #3b2330; color: var(--accent); font-size: 11px }

@@ -167,6 +167,41 @@ function releaseIcon(text) {
   for(const d of paths){const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',d);svg.append(path);}holder.append(svg);return holder;
 }
 for(const item of document.querySelectorAll('#news-current li')){const text=item.textContent;item.replaceChildren(releaseIcon(text),node('span','',text));}
+function releaseSections(notes) {
+  const groups = new Map();
+  let category = '';
+  const headings = {
+    adicionados: ['added', 'Recursos adicionados'], correcoes: ['fixed', 'Correções de bugs']
+  };
+  for (const raw of notes.split('\n')) {
+    const line = raw.trim();
+    if (/^(?:#{1,6}\s*)?(?:\*\*)?Full Changelog/i.test(line)) continue;
+    if (/^#{1,6}\s/.test(line)) {
+      const heading = line.replace(/^#+\s*/, '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+      category = /adicion|added|new features/.test(heading) ? 'adicionados' :
+        /correc|bug fixes|fixed/.test(heading) ? 'correcoes' : '';
+      continue;
+    }
+    const text = line.replace(/\s+by @\S+.*$/, '').replace(/\s+in https:\/\/github\.com\/\S+$/, '').replace(/^[-*]\s*/, '');
+    if (!text) continue;
+    if (!groups.has(category)) groups.set(category, []);
+    groups.get(category).push(text);
+  }
+  if (!groups.size) groups.set('', ['Esta versão não tem descrição das mudanças publicada.']);
+  return [...groups].map(([key, changes]) => {
+    const [kind, label] = headings[key] || ['other', 'Alterações'];
+    const group = node('section', 'news-category');
+    group.dataset.kind = kind;
+    const rows = node('ul', 'news-changes');
+    for (const text of changes) {
+      const row = node('li');
+      row.append(releaseIcon(text), node('span', '', text));
+      rows.append(row);
+    }
+    group.append(node('h4', '', label), rows);
+    return group;
+  });
+}
 async function loadHistory() {
   if (historyLoading) return;
   historyLoading = true;
@@ -185,10 +220,7 @@ async function loadHistory() {
       title.append(link);
       item.append(title);
       if (release.date) item.append(node('time', '', new Date(release.date).toLocaleDateString('pt-BR')));
-      const notes = (release.notes || '').split('\n').filter(line => !/^\s*(?:##|\*\*Full Changelog|Full Changelog)/i.test(line))
-        .map(line => line.replace(/\s+by @\S+.*$/, '').replace(/\s+in https:\/\/github\.com\/\S+$/, '').replace(/^\s*[-*]\s*/, ''))
-        .filter(line => line.trim().length > 0).join('\n');
-      const changes=node('ul','news-changes');for(const line of (notes||'Esta versão não tem descrição das mudanças publicada.').split('\n')){const row=node('li');row.append(releaseIcon(line),node('span','',line));changes.append(row);}item.append(changes);
+      item.append(...releaseSections(release.notes || ''));
       $('#news-history').append(item);
     }
     historyPage++;

@@ -108,6 +108,8 @@ public partial class MainWindow
             }
             var snapshot=JsonSerializer.Serialize(movie);
             try {
+                if (details != null) movie.OriginalTitle = details.OriginalTitle;
+                else if (movie.TmdbUrl != url) movie.OriginalTitle = null;
                 movie.Title=details?.Title ?? title; movie.Year=details?.Year ?? Text("year"); movie.Genre=details==null?Text("genre"):string.Join(" · ",details.Genres);
                 movie.DurationMilliseconds=(details?.Minutes ?? minutes)*60000L; movie.UserScore=details?.Score ?? score;
                 movie.Resolution=Text("resolution"); movie.Language=Text("language"); movie.Collections=Text("collections").Split(',',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries).Distinct(StringComparer.OrdinalIgnoreCase).Take(30).ToList();

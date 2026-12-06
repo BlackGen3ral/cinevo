@@ -158,7 +158,9 @@ public partial class MainWindow
             Favorite = fields.Favorite == session.Original.Favorite ? previous.Favorite : fields.Favorite
         };
         var oldCover = (movie.Cover, movie.CoverSource, movie.BackdropKey);
+        var originalTitle = movie.OriginalTitle;
         fields.Apply(movie);
+        if (TmdbClient.RouteFromUrl(previous.Tmdb) != tmdb) movie.OriginalTitle = null;
         if (path != null && replacement is { } selected)
         {
             movie.Cover = path;
@@ -169,6 +171,7 @@ public partial class MainWindow
         catch
         {
             previous.Apply(movie);
+            movie.OriginalTitle = originalTitle;
             (movie.Cover, movie.CoverSource, movie.BackdropKey) = oldCover;
             throw;
         }

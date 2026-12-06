@@ -12,7 +12,7 @@ internal static class TmdbTests
         var credits=await client.PersonCreditsAsync(7,CancellationToken.None);
         if(people.Single() is not {Id:7,Name:"Pessoa Atriz"}||credits.Length!=2||credits[0].Route!="movie/41"||credits[1].Route!="tv/42")throw new Exception("Busca de pessoas ou créditos TMDB incorretos");
         var aliases = await client.SearchAliasesAsync("Iron Man", CancellationToken.None);
-        if (aliases.Single() is not {Title:"Homem de Ferro",Year:"2008",MediaType:"movie"})
+        if (aliases.Single() is not {Title:"Homem de Ferro",Year:"2008",MediaType:"movie",OriginalTitle:"Iron Man"})
             throw new Exception("A busca de nomes alternativos deve usar apenas fichas que correspondam ao título original.");
         var movie = await client.LookupAsync("Filme de Teste", "2024", CancellationToken.None);
         if (movie is not { Overview: "Sinopse em português.", Score: 8.2, Votes: 31, TrailerId: "BRabcdefgh0" } ||

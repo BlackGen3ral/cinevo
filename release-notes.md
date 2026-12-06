@@ -1,2 +1,8 @@
-- A busca em Filmes importados respeita o site e a categoria selecionados, e mantém os filtros visíveis nos resultados.
-- A busca reconhece títulos originais salvos e pode consultar o TMDB configurado para encontrar o nome em português de títulos já importados.
+## Recursos adicionados
+
+- O Cinevo salva o título original identificado pelo TMDB no catálogo importado. Depois, você pode pesquisar pelos dois nomes offline.
+- A aba Novidades e o histórico agrupam os recursos adicionados e as correções de bugs das versões com notas categorizadas.
+
+## Correções de bugs
+
+- Ao trocar a ficha do TMDB no editor, a busca deixa de usar o título original da ficha anterior.

@@ -47,6 +47,32 @@ internal static class LibrarySearch
         name.Length > 0 && title.StartsWith(name, StringComparison.Ordinal) &&
         (title.Length == name.Length || title[name.Length] == ' ');
 
+    internal static (Entry Entry, string Name)[] LearnOriginalTitles(Entry[] source, IReadOnlyList<TmdbClient.SearchAlias> aliases,
+        CancellationToken token)
+    {
+        var names = aliases.Where(alias => alias.OriginalTitle.Length is > 0 and <= 240)
+            .Select(alias => (Key: CoverService.Normalize(alias.Title), Alias: alias)).ToArray();
+        var learned = new List<(Entry, string)>();
+        foreach (var entry in source)
+        {
+            token.ThrowIfCancellationRequested();
+            if (!entry.Online || !string.IsNullOrEmpty(entry.OriginalTitle)) continue;
+            var title = CoverService.Normalize(entry.Title);
+            var series = CoverService.Normalize(entry.SeriesTitle);
+            var candidates = names.Where(name =>
+                (entry.Year.Length == 0 || entry.Year == name.Alias.Year) &&
+                (title == name.Key || series == name.Key ||
+                 entry.Year.Length > 0 && TitleStartsWith(title, name.Key))).ToArray();
+            if (candidates.Length == 0) continue;
+            var kind = entry.Kind();
+            var ranked = candidates.Where(name => name.Alias.MediaType == kind.Type)
+                .GroupBy(name => name.Key.Length).OrderByDescending(group => group.Key).FirstOrDefault();
+            var originals = ranked?.Select(name => name.Alias.OriginalTitle).Distinct(StringComparer.OrdinalIgnoreCase).Take(2).ToArray();
+            if (originals is { Length: 1 }) learned.Add((entry, originals[0]));
+        }
+        return learned.ToArray();
+    }
+
     internal static Result Find(Entry[] source, string normalizedQuery, bool imports, string site, string type,
         IReadOnlyList<TmdbClient.SearchAlias> aliases, CancellationToken token)
     {

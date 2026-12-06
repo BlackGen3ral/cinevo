@@ -17,11 +17,19 @@ internal static class InterfaceTests
   var differentSite=new Movie{Title="Iron Man",Year="2008",SourceUrl="https://outro.example.org/titulo",PortalId="c"};
   var local=new Movie{Title="Iron Man",Year="2008"};
   var search=new[]{translated,stored,differentSite,local}.Select(LibrarySearch.Entry.Capture).ToArray();
-  var alias=new TmdbClient.SearchAlias("Homem de Ferro","2008","movie");
+  var alias=new TmdbClient.SearchAlias("Homem de Ferro","2008","movie","Iron Man");
   var scoped=LibrarySearch.Find(search,"iron man",true,"catalogo.example.org","movie",[alias],CancellationToken.None);
   if(scoped.Films.Single()!=translated||scoped.Series.Length!=0||scoped.Sites.Length!=2)throw new Exception("Busca importada deve usar o título alternativo e respeitar site e categoria.");
   var everyone=LibrarySearch.Find(search,"iron man",true,"","",[],CancellationToken.None);
   if(everyone.Films.Single()!=differentSite||everyone.Series.Single()!=stored)throw new Exception("Todos os sites deve incluir apenas importados e manter os tipos explícitos.");
+  var otherYear = new Movie { Title = "Homem de Ferro", Year = "1991", PortalId = "d" };
+  var learned = LibrarySearch.LearnOriginalTitles([..search, LibrarySearch.Entry.Capture(otherYear)], [alias], CancellationToken.None);
+  if (learned.Length != 1 || learned[0].Entry.Movie != translated || learned[0].Name != "Iron Man")
+   throw new Exception("O título original deve ser associado apenas ao filme importado do ano correto.");
+  translated.OriginalTitle = learned[0].Name;
+  var restored = System.Text.Json.JsonSerializer.Deserialize<Movie>(System.Text.Json.JsonSerializer.Serialize(translated))!;
+  if (LibrarySearch.Find([LibrarySearch.Entry.Capture(restored)], "iron man", true, "", "", [], CancellationToken.None).Films.Single() != restored)
+   throw new Exception("O título original deve continuar pesquisável após carregar o catálogo salvo.");
   var activity=new PlayerActivity();activity.Touch(100);if(activity.Hide(3099,true,false)||!activity.Hide(3100,true,false)||activity.Hide(10000,false,false)||activity.Hide(10000,true,true))throw new Exception("Controles devem permanecer acessíveis em pausa e durante interação");activity.Touch(10000);if(activity.Hide(10001,true,false))throw new Exception("Entrada deve revelar os controles imediatamente");
   Console.WriteLine("PASS: limites visuais, capa por hash/título/ano, categorias da busca e inatividade do player.");
  }

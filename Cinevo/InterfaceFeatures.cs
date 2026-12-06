@@ -44,7 +44,11 @@ public partial class MainWindow
             var aliases = await ResolveSearchAliasesAsync(query, normalized, token);
             if (aliases.Length > 0)
             {
-                found = await Find(aliases);
+                var matches = Find(aliases);
+                var learned = await Task.Run(() => LibrarySearch.LearnOriginalTitles(source, aliases, token), token);
+                found = await matches;
+                token.ThrowIfCancellationRequested();
+                SaveSearchTitles(learned);
                 translated = found.HasTitles;
             }
         }
@@ -56,6 +60,28 @@ public partial class MainWindow
     finally
     {
         if (ReferenceEquals(organizedSearch, search)) organizedSearch = null;
+    }
+ }
+
+ private void SaveSearchTitles((LibrarySearch.Entry Entry, string Name)[] learned)
+ {
+    if (learned.Length == 0) return;
+    var current = library.Movies.ToHashSet();
+    var changed = new List<(Movie Movie, string? Previous)>();
+    foreach (var (entry, name) in learned)
+    {
+        var movie = entry.Movie;
+        if (!current.Contains(movie) || !movie.IsOnline || !string.IsNullOrEmpty(movie.OriginalTitle) ||
+            movie.Title != entry.Title || movie.Year != entry.Year || movie.MediaType != entry.MediaType ||
+            movie.SeriesTitle != entry.SeriesTitle || movie.SourceUrl != entry.Source) continue;
+        changed.Add((movie, movie.OriginalTitle));
+        movie.OriginalTitle = name;
+    }
+    if (changed.Count == 0) return;
+    try { library.Save(); }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+    {
+        foreach (var (movie, previous) in changed) movie.OriginalTitle = previous;
     }
  }
 
