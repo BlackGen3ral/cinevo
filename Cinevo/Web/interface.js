@@ -1,5 +1,6 @@
 // Preferences are stored by the local app, independently for each viewer.
 let visualStyle = {covers:'medium',glow:65,clickVolume:30,density:'comfortable',accent:'indigo'};
+const importCoverSizes = { small: 148, medium: 204, large: 246 };
 const buttonColors = [['indigo','Azul-violeta'],['blue','Azul'],['violet','Violeta'],['teal','Petróleo'],['amber','Âmbar'],['rose','Rosa']];
 function applyVisualStyle(value) {
   visualStyle=value;
@@ -8,7 +9,7 @@ function applyVisualStyle(value) {
   root.dataset.accent=value.accent || 'indigo';
   root.style.setProperty('--focus-glow',String(value.glow/100));
   root.dataset.glow=value.glow===0?'off':'on';
-  applyImportCoverWidth(value.importCoverWidth||({small:138,medium:178,large:224}[value.covers]||178));
+  applyImportCoverWidth(window.getImportCoverWidth());
   window.CinevoControls?.setVolume(value.clickVolume);
 }
 window.refreshVisualPrefs=async()=>applyVisualStyle(await transferAction('visual-read'));
@@ -44,33 +45,31 @@ const appearance=button('Aparência e sons','secondary',()=>openAppearance().cat
 $('#settings-dialog .settings-card').append(appearance);
 window.refreshVisualPrefs().catch(()=>{});
 
-function selectionInfo(movie){
+function selectionInfo(movie, imported = false){
   const minutes=Math.round((movie.durationMilliseconds||0)/60000);
   const availability=movie.hasLocalFile?'Disponível no PC':movie.canPlay?'Disponível online':movie.isOnline?'Na origem':'Arquivo indisponível';
+  const values = [minutes ? minutes + ' min' : '', movie.resolution,
+    imported ? movie.language : availability].map(value => value?.trim()).filter(Boolean);
+  if (!values.length) return null;
   const info=node('span','selection-info');
-  for(const text of [minutes?minutes+' min':'',movie.resolution||'',availability].filter(Boolean))info.append(node('span','',text));
+  for(const text of values)info.append(node('span','',text));
   return info;
 }
 let importSizeTimer,importSaveGeneration=0;
-function applyImportCoverWidth(value){value=Math.max(124,Math.min(280,Number(value)||178));document.documentElement.style.setProperty('--import-cover-min',value+'px');const input=document.getElementById('import-cover-size');if(input)input.value=value;const label=document.getElementById('import-cover-label');if(label)label.textContent=Math.round(value/178*100)+'%';}
-window.getImportCoverWidth=()=>visualStyle.importCoverWidth||({small:138,medium:178,large:224}[visualStyle.covers]||178);
+function applyImportCoverWidth(value){value=Math.max(124,Math.min(280,Number(value)||importCoverSizes.medium));document.documentElement.style.setProperty('--import-cover-min',value+'px');const input=document.getElementById('import-cover-size');if(input)input.value=value;const label=document.getElementById('import-cover-label');if(label)label.textContent=Math.round(value/importCoverSizes.medium*100)+'%';}
+window.getImportCoverWidth=()=>visualStyle.importCoverWidth||importCoverSizes[visualStyle.covers]||importCoverSizes.medium;
 window.saveImportCoverWidth=value=>{visualStyle.importCoverWidth=Number(value);applyImportCoverWidth(value);clearTimeout(importSizeTimer);const generation=++importSaveGeneration,viewer=window.cinevoViewerId;importSizeTimer=setTimeout(async()=>{try{const next=await transferAction('visual-import-covers',viewer,String(value));if(generation===importSaveGeneration&&viewer===window.cinevoViewerId)visualStyle=next;}catch(error){$('#status').textContent=error.message;}},450);};
 let searchGeneration=0;
 let searchFetch;
 const searchResults=node('section','organized-search');searchResults.id='search-results';searchResults.hidden=true;searchResults.setAttribute('aria-label','Resultados por categoria');$('#main').append(searchResults);
-const searchFilters = node('div');
 const searchContent = node('div', 'search-content');
-searchResults.append(searchFilters, searchContent);
+searchResults.append(searchContent);
 window.hideOrganizedSearch = () => {
   searchGeneration++;
   if (searchFetch) {
     searchFetch.abort();
     searchFetch = null;
     state.busy = false;
-  }
-  if (searchFilters.firstElementChild) {
-    if (headingKey === 'imports') $('#page-head').append(searchFilters.firstElementChild);
-    else searchFilters.replaceChildren();
   }
   searchResults.hidden = true;
   $('#collection').hidden = state.section === 'downloads';
@@ -81,9 +80,6 @@ window.organizedSearch=async query=>{
   const { section, site, type } = state;
   const imports = section === 'imports';
   $('#hero').hidden=true;$('#profile-home').hidden=true;$('#collection').hidden=true;searchResults.hidden=false;
-  if (imports && !searchFilters.firstElementChild)
-    searchFilters.append($('#import-site')?.closest('.import-filters') || importFilters());
-  searchFilters.hidden = !imports;
   searchContent.replaceChildren(node('p','meta','Buscando na coleção…'));$('#main').setAttribute('aria-busy','true');
   try{
     const data = await (await request('/api/action', {

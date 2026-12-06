@@ -99,8 +99,7 @@ main{position:relative}
 .poster-action{background:#171d2fe8;border-color:#dcd6ff3d;color:#ede4ff;box-shadow:0 5px 14px #0004}
 .selection-info{background:linear-gradient(transparent,#101725f2 38%);padding-top:33px}
 .label{background:#1c2136e8;color:#e0c8f3;border:1px solid #cbb3ee33;border-radius:7px;font-size:9px}
-.import-filters,.saved-source-controls,.transfer-summary-card,.settings-card,.episode-row,.media-stats,.empty{background:linear-gradient(135deg,#d7dcff09,#c3cfff03);border-color:#d6dcff20;box-shadow:inset 0 1px 0 #ffffff05;border-radius:15px}
-.import-filters{padding:13px 16px;gap:18px}
+.saved-source-controls,.transfer-summary-card,.settings-card,.episode-row,.media-stats,.empty{background:linear-gradient(135deg,#d7dcff09,#c3cfff03);border-color:#d6dcff20;box-shadow:inset 0 1px 0 #ffffff05;border-radius:15px}
 .import-filters select,.saved-source-controls select{background:#0a0e1bc2;border-color:#d1d8ff26;color:#dce1f1;border-radius:9px}
 .transfer-summary-card strong{color:#dabdf4;font-weight:550}
 .transfer-card{background:linear-gradient(125deg,#2b304a82,#1b20334d);border-color:#d9dcff23;border-radius:21px;box-shadow:var(--glass-shadow);padding:23px}

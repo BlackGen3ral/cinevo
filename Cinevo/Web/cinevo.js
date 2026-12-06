@@ -233,7 +233,8 @@ function openCoverMenu(event, movie, posterButton) {
 }
 
 function movieCard(movie) {
-  const card = node('article', 'card');
+  const imported = state.section === 'imports';
+  const card = node('article', imported ? 'card import-card' : 'card');
   card.dataset.movie = movie.id;
   const open = node('button', 'poster-button');
   open.type = 'button';
@@ -247,8 +248,8 @@ function movieCard(movie) {
   detail.dataset.icon = 'info';
   detail.setAttribute('aria-hidden', 'true');
   art.append(detail);
-  art.append(selectionInfo(movie));
-  if (state.section === 'imports' && !movie.importedOnly) art.append(node('span', 'label', 'Na biblioteca'));
+  const info = selectionInfo(movie, imported);
+  if (info) art.append(info);
   if (!movie.watched && movie.progress > 0) {
     const progress = node('progress');
     progress.max = 100;
@@ -257,7 +258,10 @@ function movieCard(movie) {
     art.append(progress);
   }
   const text = node('div', 'card-text');
-  text.append(node('strong', '', movie.mediaType==='series'&&state.section!=='imports'?movie.seriesTitle:movie.title), node('small', '', [mediaLabel(movie), movie.year, movie.genre].filter(Boolean).join(' · ')));
+  text.append(node('strong', '', movie.mediaType === 'series' && !imported ? movie.seriesTitle : movie.title));
+  const meta = [movie.year, mediaLabel(movie), imported ? (movie.importedOnly ? '' : 'Na biblioteca') : movie.genre]
+    .filter(Boolean).join(' · ');
+  if (meta) text.append(node('small', '', meta));
   open.append(art, text);
   card.append(open);
   if (state.section === 'library' && movie.mediaType !== 'series' && movie.canPlay) {
@@ -278,20 +282,72 @@ function mediaLabel(movie) {
 
 function importFilters() {
   const bar = node('div', 'import-filters');
+  const active = node('div', 'import-active');
+  active.setAttribute('role', 'group');
+  active.setAttribute('aria-label', 'Filtros ativos');
+  active.hidden = true;
   for (const [field, label] of [['site', 'Site'], ['type', 'Categoria']]) {
     const group = node('label', '', label);
     const select = node('select');
     select.id = 'import-' + field;
+    const clear = button('', 'import-filter-chip', () => {
+      select.value = '';
+      select.focus({ preventScroll: true });
+      select.onchange();
+    });
+    clear.id = 'import-clear-' + field;
+    clear.hidden = true;
+    const value = node('span');
+    const mark = node('span', 'import-filter-remove', '×');
+    mark.setAttribute('aria-hidden', 'true');
+    clear.append(value, mark);
     select.onchange = () => {
       state[field] = select.value;
+      updateImportChips();
+      window.scrollTo({ top: 0, behavior: 'instant' });
       refresh();
     };
     group.append(select);
     bar.append(group);
+    active.append(clear);
   }
-  const size=node('label','import-size','Tamanho das capas'),range=node('input'),value=node('output');range.type='range';range.id='import-cover-size';range.min=124;range.max=280;range.step=2;range.value=window.getImportCoverWidth?.()||178;range.setAttribute('aria-label','Tamanho das capas importadas');range.oninput=()=>window.saveImportCoverWidth(range.value);value.id='import-cover-label';value.textContent=Math.round(Number(range.value)/178*100)+'%';size.append(range,value);bar.append(size);
+  const size = node('label', 'import-size', 'Tamanho das capas');
+  const range = node('input');
+  range.type = 'range';
+  range.id = 'import-cover-size';
+  range.min = 124;
+  range.max = 280;
+  range.step = 2;
+  range.value = 204;
+  range.setAttribute('aria-label', 'Tamanho das capas importadas');
+  range.oninput = () => window.saveImportCoverWidth(range.value);
+  const value = node('output', '', '100%');
+  value.id = 'import-cover-label';
+  value.setAttribute('for', range.id);
+  size.append(range, value);
+  bar.append(size, active);
   return bar;
 }
+
+function updateImportChips() {
+  for (const [field, label] of [['site', 'Site'], ['type', 'Categoria']]) {
+    const chip = $('#import-clear-' + field);
+    const select = $('#import-' + field);
+    const value = field === 'site' ? state.site : select.selectedOptions[0]?.textContent || '';
+    chip.hidden = !state[field];
+    chip.firstElementChild.textContent = value;
+    chip.setAttribute('aria-label', 'Limpar filtro de ' + label.toLowerCase() + ': ' + value);
+  }
+  $('#import-tools .import-active').hidden = !state.site && !state.type;
+}
+
+const importTools = $('#import-tools');
+importTools.append(importFilters());
+const topbar = $('.topbar');
+new ResizeObserver(() => {
+  if (state.section !== 'imports') return;
+  document.documentElement.style.setProperty('--import-scroll-top', Math.ceil(topbar.getBoundingClientRect().height + Math.max(0, parseFloat(getComputedStyle(topbar).top) || 0) + 8) + 'px');
+}).observe(topbar);
 
 function updateImportFilters(sites) {
   const site = $('#import-site');
@@ -308,8 +364,9 @@ function updateImportFilters(sites) {
     }
     select.value = selected;
   };
-  options(site, [['', 'Todos os sites'], ...sites.map(item => [item.name, item.name + ' (' + item.count + ')'])], state.site);
+  options(site, [['', 'Todos os sites'], ...sites.map(item => [item.name, item.name + ' (' + item.count.toLocaleString('pt-BR') + ')'])], state.site);
   options(type, [['', 'Filmes e séries'], ['movie', 'Só filmes'], ['series', 'Só séries']], state.type);
+  updateImportChips();
 }
 
 function updateShelfControls(cards) {
@@ -452,7 +509,7 @@ function render(data) {
       add.dataset.icon = 'add';
       reimport.dataset.icon = 'refresh';
       actions.append(add, reimport, command('Sincronizar portal', 'secondary', 'sync'));
-      heading.append(info, actions, importFilters());
+      heading.append(info, actions);
     } else {
       heading.append(info);
     }
@@ -795,6 +852,14 @@ function changeSection(section) {
   state.search = '';
   state.site = state.type = '';
   $('#search').value = '';
+  const imports = section === 'imports';
+  importTools.hidden = !imports;
+  $('#search').placeholder = imports ? 'Buscar nos importados' : 'Buscar na coleção';
+  if (imports) {
+    $('#import-site').value = '';
+    $('#import-type').value = '';
+    updateImportChips();
+  }
   for (const tab of document.querySelectorAll('nav button')) {
     if (tab.dataset.section === section) tab.setAttribute('aria-current', 'page');
     else tab.removeAttribute('aria-current');
@@ -1070,7 +1135,10 @@ document.addEventListener('keydown', event => {
 $('#search').oninput = event => {
   state.search = event.target.value.trim();
   clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => refresh(), 150);
+  searchTimer = setTimeout(() => {
+    if (state.section === 'imports') window.scrollTo({ top: 0, behavior: 'instant' });
+    refresh();
+  }, 150);
 };
 
 async function checkRevision(initial = false) {
