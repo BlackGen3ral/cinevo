@@ -8,16 +8,24 @@ public partial class MainWindow
     {
         var profile=CheckViewer(viewer??library.ActiveViewer);
         if(!webMovies.TryGetValue(id,out var selected)||!library.Movies.Contains(selected)||ImportedTitle.Describe(selected).Type!="series")throw new InvalidDataException("Série indisponível.");
-        var entries=SeriesCenter.Episodes(selected,library.Movies.Where(m=>!savedOnly||!m.ImportedOnly)).ToArray();
-        var next=SeriesCenter.Continue(entries,profile,library.ActiveViewer);
+        var entries=SeriesCenter.Episodes(selected,library.Movies.Where(m=>!savedOnly||!m.ImportedOnly));
+        var seasons=SeriesCenter.Seasons(entries,profile,library.ActiveViewer).ToArray();
+        var next=SeriesCenter.Continue(seasons.SelectMany(s=>s.Episodes),profile,library.ActiveViewer);
         return new{title=ImportedTitle.Describe(selected).Series,description=selected.CustomSynopsis.Length>0?selected.CustomSynopsis:selected.Description,
             next=next==null?null:WebMovieFor(next,profile),
-            seasons=entries.GroupBy(m=>ImportedTitle.Describe(m).Season??1).Select(group=>new
+            seasons=seasons.Select(season =>
             {
-                number=group.Key,
-                coverId=WebId(group.FirstOrDefault(m=>m.SeasonPoster.Length>0)
-                    ?? group.FirstOrDefault(m=>m.Cover.Length>0||m.PortalCoverUrl.Length>0) ?? group.First()),
-                episodes=group.Select(m=>WebMovieFor(m,profile)).ToArray()
+                var art=season.Episodes.Concat(season.Sources).Concat(season.Extras).ToArray();
+                return new
+                {
+                    number=season.Number,
+                    coverId=WebId(art.FirstOrDefault(m=>m.SeasonPoster.Length>0)
+                        ?? art.FirstOrDefault(m=>m.Cover.Length>0||m.PortalCoverUrl.Length>0) ?? art[0]),
+                    episodes=season.Episodes.Select(m=>WebMovieFor(m,profile)).ToArray(),
+                    sources=season.Sources.Select(m=>WebMovieFor(m,profile)).ToArray(),
+                    extras=season.Extras.Select(m=>WebMovieFor(m,profile)).ToArray(),
+                    alternatives=season.Alternatives.Select(m=>WebMovieFor(m,profile)).ToArray()
+                };
             }).ToArray()};
     }
     private async Task<object?> SeriesActionAsync(WebAction command)

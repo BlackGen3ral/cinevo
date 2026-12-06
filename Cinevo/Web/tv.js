@@ -28,9 +28,49 @@
  el('tv-viewer').onchange=function(){cancelAutoNext();playGeneration++;save();video.pause();video.removeAttribute('src');video.load();chosen=null;viewer=el('tv-viewer').value;loadProfiles(function(){});localStorage.setItem('cinevo-viewer',viewer);hide('player-panel',true);hide('film',true);page=1;loadAppearance();list(false);};
  function openSeries(movie){request('/api/series/'+movie.id,null,function(error,data){if(error){text('status',error);return;}chosen=data.next||movie;if(window.cinevoSelected)window.cinevoSelected(movie);hide('film',false);hide('tv-series',false);el('favorite').classList.add('hidden');text('film-title',data.title);text('film-meta',data.seasons.length+' temporadas na coleção');text('film-description',data.description||'Escolha uma temporada para ver seus episódios.');text('watch',data.next?(data.next.resumeMilliseconds>1000?'Continuar de onde parou':'Assistir próximo episódio'):'Sem vídeo disponível');el('watch').disabled=!data.next;text('film-message','Episódios concluídos no PC ficam disponíveis automaticamente.');
  var panel=el('tv-series');panel.textContent='';var tabs=document.createElement('div'),rows=document.createElement('div');tabs.className='season-tabs';rows.className='tv-episodes';panel.appendChild(tabs);panel.appendChild(rows);
- function season(selected){rows.textContent='';el('film-cover').src='/api/season-cover/'+selected.coverId;request('/api/season/'+selected.coverId,{},function(e,result){if(!e&&result.available)el('film-cover').src='/api/season-cover/'+selected.coverId+'?v='+Date.now();});
- selected.episodes.forEach(function(entry){var control=document.createElement('button');control.className='tv-episode';control.textContent=(entry.episode!=null?'E'+entry.episode+' · ':'')+entry.title+' · '+(entry.watched?'Assistido':entry.resumeMilliseconds>1000?'Continuar':'Não assistido')+' · '+(entry.hasLocalFile?'Pronto no PC':entry.isOnline?'Na origem':'Indisponível');control.onclick=function(){open(entry,true);};rows.appendChild(control);});}
- data.seasons.forEach(function(item){var tab=document.createElement('button');tab.textContent='Temporada '+item.number;tab.onclick=function(){season(item);};tabs.appendChild(tab);});if(data.seasons.length)season(data.seasons.filter(function(s){return s.number===(data.next&&data.next.season||1);})[0]||data.seasons[0]);el('watch').focus();});}
+ var activeSeason;
+ function episodeButton(entry,source){
+  var control=document.createElement('button');control.className='tv-episode';
+  var title=entry.title.replace(/\bs\d{1,3}e\d{1,4}\b/gi,'').replace(/[._\s:-]+$/g,'').trim();
+  if(entry.episode!=null&&title.toLowerCase()===data.title.trim().toLowerCase())title='Episódio '+entry.episode;
+  control.textContent=(entry.episode!=null?'E'+entry.episode+' · ':'')+(title||entry.title)+' · '+
+   (source?entry.site||'Ver opções':entry.hasLocalFile?'No PC':entry.canPlay?'Vídeo online':'Ver detalhes');
+  if(!source&&(entry.watched||entry.resumeMilliseconds>1000))control.textContent+=entry.watched?' · Assistido':' · Em andamento';
+  control.onclick=function(){open(entry,true);};
+  return control;
+ }
+ function season(selected,index){
+  activeSeason=selected;
+  Array.prototype.forEach.call(tabs.children,function(tab,i){tab.setAttribute('aria-pressed',String(i===index));});
+  rows.textContent='';
+  el('film-cover').src=selected.number!=null?'/api/season-cover/'+selected.coverId:movie.hasCover?'/api/cover/'+movie.id:'/brand.png';
+  if(selected.number!=null)request('/api/season/'+selected.coverId,{},function(e,result){
+   if(!e&&result.available&&activeSeason===selected&&seriesParent===movie&&!episodeOpen)el('film-cover').src='/api/season-cover/'+selected.coverId+'?v='+Date.now();
+  });
+  selected.episodes.forEach(function(entry){rows.appendChild(episodeButton(entry,false));});
+  function group(items,label,source,expanded){
+   if(!items.length)return;
+   var details=document.createElement('details'),summary=document.createElement('summary');
+   details.className='tv-series-sources';details.open=expanded;
+   summary.textContent=label+' · '+items.length;details.appendChild(summary);
+   items.forEach(function(entry){details.appendChild(episodeButton(entry,source));});
+   rows.appendChild(details);
+  }
+  group(selected.sources,'Fontes da temporada',true,!selected.episodes.length);
+  group(selected.alternatives,'Outras versões dos episódios',false,false);
+  group(selected.extras,'Outros vídeos',false,!selected.episodes.length);
+ }
+ var selectedIndex=0,preferred=movie.episode==null&&movie.season!=null?movie.season:
+  data.next?(data.next.season==null?1:data.next.season):movie.season;
+ data.seasons.forEach(function(item,index){
+  var tab=document.createElement('button');tab.textContent=item.number==null?'Outros títulos':'Temporada '+item.number;
+  if(item.episodes.length)tab.textContent+=' · '+item.episodes.length;
+  tab.onclick=function(){season(item,index);};tabs.appendChild(tab);
+  if(item.number===preferred)selectedIndex=index;
+ });
+ if(data.seasons.length)season(data.seasons[selectedIndex],selectedIndex);
+ if(data.next)el('watch').focus();else if(tabs.firstChild)tabs.firstChild.focus();
+ });}
 
  // Keep the custom transport accessible; the first direction reveals it.
  var controlsTimer=null,transportHidden=false;

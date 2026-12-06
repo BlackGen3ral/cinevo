@@ -344,16 +344,65 @@ body{background:radial-gradient(ellipse at 80% 0,#25223933,transparent 48%),var(
 .hero{border:1px solid #b1b9d321;border-radius:26px;min-height:440px;overflow:hidden;background:#141620}.hero h1{font-family:inherit;font-size:clamp(34px,3.7vw,61px);font-weight:620;line-height:1.05;letter-spacing:-.045em;max-width:17ch}.hero-content{width:min(63%,650px);padding:52px 0 58px;margin-left:42px}.hero-content .description{font-size:14px;line-height:1.7;max-width:46ch}.hero-shade{background:linear-gradient(90deg,#11131dfc 6%,#11131def 30%,#11131d55 70%,#11131d11),linear-gradient(0deg,#11131d,transparent 60%)}
 .button,button.secondary{border-radius:11px}.primary{box-shadow:0 4px 20px #ff6c8814}.card{border:1px solid #aab4d61c;border-radius:17px;background:#151923;box-shadow:0 8px 30px #00000025;overflow:hidden}.poster-button{border-radius:16px}.card-text{padding:14px 13px 17px}.card-text strong{font-size:13px;font-weight:600}.card-text small{font-size:10px;line-height:1.6;color:#929db2}.poster-action{background:#141621dc}.shelf>header h2,.shelf h2{font-size:20px;font-weight:600;letter-spacing:-.03em}.rail{gap:19px}.poster img{object-fit:cover}.detail-panel{border-radius:24px}.smart-dialog,dialog{box-shadow:0 30px 120px #0009}.smart-dialog{background:linear-gradient(140deg,#1b1d2a,#11151e);border-color:#bfc7e32b;max-height:88vh}.smart-dialog .settings-heading h2{font-size:24px;font-weight:550;letter-spacing:-.03em}
 .profile-picker{display:flex;gap:16px;flex-wrap:wrap;padding-top:20px}.profile-tile{display:flex;flex-direction:column;align-items:center;gap:12px;width:160px;padding:24px 12px;background:#1c2230;border:1px solid #aeb9d126;border-radius:18px}.profile-avatar{display:grid;place-items:center;width:68px;height:68px;border-radius:22px;background:linear-gradient(140deg,#dd8ea6,#805ca8);font-size:30px;color:#fff}.profile-tile[data-color="1"] .profile-avatar{background:linear-gradient(140deg,#7d9bd4,#564a9f)}.profile-tile[data-color="2"] .profile-avatar{background:linear-gradient(140deg,#d5b188,#915e78)}.profile-tile small{font-size:10px;color:#adb5c7;text-align:center}.profile-create{flex-basis:100%;display:flex;align-items:end;gap:12px;margin-top:12px}.profile-create label{flex:1}.media-stats{display:flex;flex-direction:column;gap:10px;margin:20px 0;padding:24px;border:1px solid #abbce425;border-radius:18px;background:#20283b}.media-stats strong{font-size:24px}.media-stats span{color:#b7c3d9}
-.series-hub{width:min(1120px,96vw)}.series-intro{display:flex;align-items:center;gap:30px;margin:22px 0 32px}.series-intro>img{width:150px;height:225px;object-fit:cover;border-radius:14px;flex-shrink:0}.series-intro h2{font-size:clamp(24px,3vw,40px);line-height:1.12;margin:12px 0}.season-tabs{display:flex;gap:8px;overflow:auto;padding:8px 4px 18px}.season-tabs button{white-space:nowrap}.season-tabs [aria-pressed=true]{border-color:#ffa8bb;background:#563246}.episode-list{display:flex;gap:24px;padding-top:14px}.season-poster{width:170px;height:255px;object-fit:cover;border-radius:12px;align-self:start}.season-episodes{flex:1;min-width:0}.episode-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px;margin-bottom:10px;border:1px solid #a7b2cd21;border-radius:13px;background:#1b2130}.episode-row strong,.episode-row small,.episode-state{display:block}.episode-row strong{font-size:14px}.episode-row small{font-size:12px;color:#91a6c7;margin:7px 0}.episode-state{font-size:11px;color:#daa6ba}
+.series-hub{width:min(1000px,96vw);padding:clamp(14px,3vw,30px)}
+.series-hub .settings-heading{justify-content:flex-end;margin:0 0 10px}
+.series-hub .settings-heading h2,.series-hub>p:empty,.series-trailer:empty{display:none}
+.series-intro{display:flex;align-items:center;gap:clamp(16px,4vw,32px);padding:clamp(16px,3vw,26px);border:1px solid #cec1fb26;border-radius:20px;background:radial-gradient(ellipse at top left,#8260b33b,transparent 72%),#151927}
+.series-main-poster{width:clamp(84px,15vw,128px);aspect-ratio:2/3;object-fit:cover;flex:none;border-radius:12px;box-shadow:0 12px 28px #0005}
+.series-summary{flex:1;min-width:0}
+.series-intro h2{font-size:clamp(23px,3.5vw,39px);line-height:1.1;margin:4px 0 8px;overflow-wrap:anywhere}
+.series-count,.series-synopsis{color:#c4ccdf;font-size:13px;line-height:1.55;margin:0}
+.series-synopsis{max-width:65ch;margin-top:8px;max-height:8em;overflow:auto}
+.series-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:13px}
+.series-toolbar:empty{display:none}
+.series-next-code,.episode-number,.season-count{font-variant-numeric:tabular-nums}
+.series-next-code{color:#dcc9f1;font-size:12px;padding:0 6px;white-space:nowrap}
+.season-tabs{display:flex;gap:8px;overflow:auto;padding:8px 4px 12px;margin:14px 0 4px}
+.season-tabs button{white-space:nowrap;display:inline-flex;align-items:center;gap:8px}
+.season-tabs [aria-pressed=true]{border-color:#c6abed88;background:#bba1f129;color:#f8edff}
+.season-count,.series-source-count{display:inline-grid;place-items:center;min-width:20px;padding:2px 6px;border-radius:7px;background:#dad0ff16;color:#e5d8f4;font-size:11px}
+.episode-list{display:grid;gap:10px}
+.season-overview{display:flex;align-items:center;gap:12px;padding:6px 2px 2px}
+.season-overview h3{font-size:clamp(17px,2.1vw,22px);margin:0 0 5px}
+.season-overview p{font-size:12px;margin:0}
+.season-poster{width:38px;height:54px;object-fit:cover;border-radius:6px}
+.season-episodes,.series-source-list{display:grid;gap:6px;min-width:0}
+.episode-row,.series-source-row{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid #a7b2cd21;border-radius:11px;background:#171b2a}
+.series-hub .episode-row:focus-within,.series-source-row:focus-within{border-color:#c6abed77;background-color:#29233a}
+.episode-number{display:grid;place-items:center;min-width:39px;height:36px;border-radius:8px;background:#c7a4ee14;color:#dfc5fa;font-size:12px;font-weight:660}
+.episode-content,.series-source-row>div{flex:1;min-width:0}
+.episode-content strong,.series-source-row strong{display:block;font-size:14px;overflow-wrap:anywhere}
+.episode-meta{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin-top:4px;color:#b5bdd0;font-size:12px}
+.episode-availability.local{color:#a6dfc6}
+.episode-state{color:#e1bfed}
+.episode-state::before{content:'·';margin-right:7px;color:#9299b0}
+.episode-progress{display:block;width:min(100%,140px);height:4px;margin-top:6px;accent-color:#cca8fb}
+.series-hub .episode-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;margin-left:auto}
+.series-hub .episode-actions button,.series-source-row button{white-space:nowrap}
+.series-empty{font-size:13px;color:#bfc5d6;margin:4px 0 7px}
+.series-sources{border:1px solid #b7a5d533;border-radius:12px;background:#161927a8;margin-top:4px}
+.series-sources summary{cursor:pointer;padding:12px 14px;font-size:14px;color:#e4dcf4}
+.series-source-count{margin-left:9px}
+.series-source-list{padding:0 8px 8px}
+.series-source-row small{display:block;color:#b5bdd0;font-size:12px;margin-top:4px;overflow-wrap:anywhere}
+.series-trailer{margin-top:16px}
+@media(max-width:550px){
+ .series-main-poster{align-self:flex-start}
+ .series-hub .episode-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 10px}
+ .series-hub .episode-row:not(:has(.episode-number)){grid-template-columns:minmax(0,1fr)}
+ .series-hub .episode-actions{grid-column:1/-1}
+ .series-source-row{gap:8px}
+ .series-source-row button{padding-inline:8px}
+}
 #news-current ul,.news-changes{list-style:none;padding:0;display:grid;gap:12px;margin:20px 0}#news-current li,.news-changes li{display:flex;align-items:center;gap:16px;padding:17px;border:1px solid #aeb8d321;border-radius:14px;background:#1b2030;color:#d5d9e4;font-size:13px;line-height:1.65}.news-icon{display:grid;place-items:center;width:44px;height:44px;flex:none;border-radius:13px;background:linear-gradient(130deg,#f188a526,#b39bff20);color:#f2abc6}.news-icon svg{width:24px;height:24px}.release-note time{font-size:11px;color:#9da8bd}
-@media(max-width:900px){.hero-content{width:80%;margin-left:24px}.hero{min-height:370px}.season-poster{width:110px;height:165px}.series-intro{gap:18px}.series-intro>img{width:110px;height:165px}.topbar #current-section{display:none}.smart-toolbar .button{font-size:10px}}
+@media(max-width:900px){.hero-content{width:80%;margin-left:24px}.hero{min-height:370px}.topbar #current-section{display:none}.smart-toolbar .button{font-size:10px}}
 @keyframes cinevo-enter{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
 @keyframes cinevo-focus-glow{0%,100%{box-shadow:0 0 0 2px #ffe8ef,0 0 22px #ff719b55,0 0 55px #ab93ff25}50%{box-shadow:0 0 0 2px #fff5fb,0 0 32px #ff719b88,0 0 70px #ab93ff44}}
 @media(prefers-reduced-motion:no-preference){button,.button,.card,.poster-button{transition:transform .22s cubic-bezier(.22,1,.36,1),background-color .2s,border-color .2s,box-shadow .25s}.poster-button:hover{transform:translateY(-3px)}dialog[open],.series-intro,.episode-list{animation:cinevo-enter .3s cubic-bezier(.22,1,.36,1) both}.tv-mode .poster-button:focus{animation:cinevo-focus-glow 2.4s ease-in-out infinite;transform:translateY(-3px)}.rail{scroll-behavior:smooth}}
 .tv-mode .poster-button:focus{position:relative;outline:3px solid #ffe8ef;outline-offset:-3px;z-index:2}.tv-mode .card:focus-within{overflow:visible}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 
-.quick-tools>summary{font-size:12px;padding:10px 13px;border:1px solid #a7b2cd26;border-radius:10px;background:#171c27}.quick-tools>div{min-width:230px}.quick-tools .smart-toolbar{display:grid;width:100%;gap:4px}.quick-tools .smart-toolbar .button{width:100%;text-align:left;font-size:13px;padding:12px}.topbar .tools{flex-wrap:nowrap}.series-hub .settings-heading h2{font-size:16px;color:#aab2c5}.series-hub .series-intro h2{font-size:clamp(24px,3vw,40px)}
+.quick-tools>summary{font-size:12px;padding:10px 13px;border:1px solid #a7b2cd26;border-radius:10px;background:#171c27}.quick-tools>div{min-width:230px}.quick-tools .smart-toolbar{display:grid;width:100%;gap:4px}.quick-tools .smart-toolbar .button{width:100%;text-align:left;font-size:13px;padding:12px}.topbar .tools{flex-wrap:nowrap}
 .quick-tools>summary{width:auto!important;min-width:100px;white-space:nowrap;display:flex;align-items:center;justify-content:center}
 .profile-home{font-size:15px;font-weight:500;letter-spacing:.01em;color:#c3c8d5;margin:0 0 18px}.detail-header{position:relative;isolation:isolate;min-height:390px;overflow:hidden;align-items:end;background:#161923}.detail-backdrop{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;opacity:.75}.detail-backdrop.poster-fallback{filter:blur(20px);transform:scale(1.12);opacity:.4}.detail-header::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#10141df5,#10141da0 55%,#10141d22),linear-gradient(0deg,#11151f,transparent 80%)}.detail-header .detail-intro{max-width:650px}.detail-header h2{font-size:clamp(26px,3.4vw,48px);line-height:1.08;letter-spacing:-.04em}.detail-artwork{box-shadow:0 18px 50px #0009}.detail-information{padding-top:30px}.detail-synopsis p{font-size:15px;line-height:1.85;max-width:72ch}.detail-tags{gap:7px}.detail-intro .actions{margin-top:24px;gap:10px}
 #sidebar-toggle{align-self:stretch;min-height:34px;border:1px solid #b4bad91c;border-radius:10px;background:#171b25;font-size:11px;margin-bottom:18px}.sidebar-collapsed{--rail:82px}.sidebar-collapsed .sidebar{padding-left:12px;padding-right:12px}.sidebar-collapsed .brand{font-size:0;margin-left:8px;gap:0}.sidebar-collapsed .brand img{width:32px;height:32px}.sidebar-collapsed .sidebar nav button{font-size:0;justify-content:center;padding:14px 4px}.sidebar-collapsed .sidebar nav button span{display:none}.sidebar-collapsed .sidebar-support>button{font-size:0;min-height:44px;justify-content:center;padding:10px 4px}.sidebar-collapsed .sidebar-support>button::before{content:'◇';font-size:20px}.sidebar-collapsed .sidebar-support>button[data-icon]::before{content:'\e8f1'}.sidebar-collapsed #version{font-size:0}.sidebar-collapsed #version::after{content:'Beta';font-size:10px}.sidebar-collapsed #sidebar-toggle{font-size:21px}.sidebar-collapsed #update-controls .button{font-size:10px;white-space:normal;padding:6px}

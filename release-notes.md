@@ -1,3 +1,3 @@
-- O portal carrega cada página do catálogo sem reler as anteriores e só grava títulos novos ou alterados.
-- O app verifica as páginas recentes das fontes a cada 30 minutos, revisa o catálogo completo diariamente e agrupa sincronizações em segundo plano.
-- Perfis já existentes na conta deixam de ser enviados a cada sincronização.
+- A Central de Séries separa os episódios das fontes da temporada, dos vídeos extras e das versões alternativas.
+- A versão baixada tem prioridade quando o mesmo episódio aparece mais de uma vez. A temporada conta apenas episódios individuais.
+- A ficha de série ganhou uma lista compacta, indicadores de disponibilidade e progresso, e um atalho para retomar o episódio certo.

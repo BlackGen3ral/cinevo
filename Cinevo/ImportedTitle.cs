@@ -33,6 +33,7 @@ internal sealed record ImportedTitle(string Type, string Series, int? Season, in
                 CoverService.Normalize(item.Kind.Series) == name &&
                 ((item.Kind.Season ?? 1) > (episode.Season ?? 1) ||
                  (item.Kind.Season ?? 1) == (episode.Season ?? 1) && item.Kind.Episode > episode.Episode))
-            .OrderBy(item => item.Kind.Season ?? 1).ThenBy(item => item.Kind.Episode).Select(item => item.Movie).FirstOrDefault();
+            .OrderBy(item => item.Kind.Season ?? 1).ThenBy(item => item.Kind.Episode)
+            .ThenByDescending(item => item.Movie.HasLocalFile).Select(item => item.Movie).FirstOrDefault();
     }
 }
