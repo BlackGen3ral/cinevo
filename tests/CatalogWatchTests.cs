@@ -7,6 +7,7 @@ internal static class CatalogWatchTests
     {
         var publicPage = new Uri("https://example.org/");
         var decoded = PublicCatalogPage.Parse("""
+            <div>Página 1 de 1.445 (43.330 Itens)</div>
             <script type="application/ld+json">invalid</script>
             <script type="application/ld+json">
             {"@type":"CollectionPage","mainEntity":{"@type":"ItemList","itemListElement":[
@@ -20,11 +21,29 @@ internal static class CatalogWatchTests
             """, publicPage);
         if (decoded.Movies.Count != 2 || decoded.Movies[0].Title != "Filme & Companhia" || decoded.Movies[0].Year != "2023" ||
             decoded.Movies[0].PortalCoverUrl != "https://img.example.org/capa.webp" || decoded.Movies[1].MediaType != "series" ||
-            decoded.Movies[1].Episode != 3 || decoded.Next != "https://example.org/pagina/2/?a=1&b=2")
+            decoded.Movies[1].Episode != 3 || decoded.Next != "https://example.org/pagina/2/?a=1&b=2" ||
+            decoded.Total != 43330 || decoded.TotalPages != 1445)
             throw new Exception("Falha na leitura da listagem pública, capas, séries, deduplicação ou próxima página.");
         var empty = PublicCatalogPage.Parse("""<a rel="next" href="https://127.0.0.1/">Próxima</a>""", publicPage);
         if (empty.Movies.Count != 0 || empty.Next.Length != 0)
             throw new Exception("Uma página sem dados de filmes não pode importar um título ou seguir um link privado.");
+        var nowForRetry = DateTime.UtcNow;
+        var job = new ImportCheckpoint { Root = publicPage.AbsoluteUri, Next = publicPage.AbsoluteUri, Managed = true };
+        job.ApplyBatch(job.Next, new PortalImportBatch(30, "https://example.org/pagina/2/", "", "", 90, true,
+            Pages: 1, TotalPages: 3), nowForRetry);
+        job.Retry("Indisponível.", nowForRetry);
+        job = JsonSerializer.Deserialize<ImportCheckpoint>(JsonSerializer.Serialize(job))!;
+        if (job.Pages != 1 || job.Count != 30 || job.Total != 90 || job.TotalPages != 3 ||
+            job.Next != "https://example.org/pagina/2/" || job.CanRun(nowForRetry) || !job.CanRun(job.RetryAfterUtc))
+            throw new Exception("A fila perdeu o cursor, os totais ou o intervalo de retomada.");
+        job.Paused = true;
+        if (job.CanRun(nowForRetry.AddHours(1))) throw new Exception("Uma pausa manual não pode ser retomada sozinha.");
+        job.Paused = false;
+        job.ApplyBatch(job.Next, new PortalImportBatch(30, "https://example.org/pagina/3/", "", "Indisponível.",
+            90, true, Pages: 1, TotalPages: 3), nowForRetry.AddSeconds(15));
+        if (job.Pages != 2 || job.Count != 60 || job.Next != "https://example.org/pagina/3/" ||
+            job.CanRun(nowForRetry.AddSeconds(16)) || job.Failures != 1)
+            throw new Exception("Um lote parcial precisa preservar seu progresso e a página que falhou.");
         var pendingLibrary = new Library
         {
             ImportCheckpoints = [new ImportCheckpoint

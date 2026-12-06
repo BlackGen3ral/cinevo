@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 
 namespace Cinevo;
 
-internal sealed record PublicCatalogPage(IReadOnlyList<Movie> Movies, string Next)
+internal sealed record PublicCatalogPage(IReadOnlyList<Movie> Movies, string Next, int Total = 0, int TotalPages = 0)
 {
     private static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(400);
     private static readonly Regex Markup = new(
@@ -14,6 +14,9 @@ internal sealed record PublicCatalogPage(IReadOnlyList<Movie> Movies, string Nex
         """(?<name>[\w-]+)\s*=\s*(?:"(?<value>[^"]*)"|'(?<value>[^']*)'|(?<value>[^\s>]+))""",
         RegexOptions.IgnoreCase, RegexTimeout);
     private static readonly Regex YearPattern = new(@"\b(?:19|20)\d{2}\b", RegexOptions.None, RegexTimeout);
+    private static readonly Regex PageSummary = new(
+        @"(?:^|>)\s*P[áa]gina\s+\d+\s+de\s+(?<pages>[\d.]+)\s*\(\s*(?<titles>[\d.]+)\s+(?:itens|títulos|filmes)\s*\)",
+        RegexOptions.IgnoreCase, RegexTimeout);
 
     internal static PublicCatalogPage Parse(string html, Uri page)
     {
@@ -46,7 +49,12 @@ internal sealed record PublicCatalogPage(IReadOnlyList<Movie> Movies, string Nex
                 }
             }
         }
-        return detail != null ? new([detail], "") : new(list.Values.ToArray(), next);
+        if (detail != null) return new([detail], "", 1, 1);
+        if (list.Count == 0) return new([], "");
+        var summary = PageSummary.Match(WebUtility.HtmlDecode(html));
+        int.TryParse(summary.Groups["titles"].Value.Replace(".", ""), out var total);
+        int.TryParse(summary.Groups["pages"].Value.Replace(".", ""), out var totalPages);
+        return new(list.Values.ToArray(), next, total, totalPages);
 
         void ReadMetadata(JsonElement node, bool inList, string itemUrl, string itemTitle, int depth)
         {

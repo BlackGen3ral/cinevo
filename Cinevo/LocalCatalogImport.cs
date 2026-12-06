@@ -21,26 +21,27 @@ public partial class MainWindow
     {
         address = CatalogWatch.NormalizeImportAddress(address);
         var origin = new Uri(address);
-        if (!origin.AbsolutePath.TrimEnd('/').EndsWith("/wp-json/wp/v2/posts", StringComparison.Ordinal))
+        return await TryImportStructuredCatalogAsync(origin, token) ?? await ImportWordPressCatalogAsync(origin, token);
+    }
+
+    private async Task<PortalImportBatch?> TryImportStructuredCatalogAsync(Uri origin, CancellationToken token)
+    {
+        if (origin.AbsolutePath.TrimEnd('/').EndsWith("/wp-json/wp/v2/posts", StringComparison.Ordinal)) return null;
+        var page = await ReadPublicCatalogAsync(origin, token);
+        if (page.Movies.Count == 0) return null;
+        var existingSources = library.Movies.Select(movie => movie.SourceUrl).ToHashSet(StringComparer.Ordinal);
+        var added = new List<Movie>();
+        foreach (var movie in page.Movies)
         {
-            var page = await ReadPublicCatalogAsync(origin, token);
-            if (page.Movies.Count > 0)
-            {
-                var existingSources = library.Movies.Select(movie => movie.SourceUrl).ToHashSet(StringComparer.Ordinal);
-                var added = new List<Movie>();
-                foreach (var movie in page.Movies)
-                {
-                    if (!existingSources.Add(movie.SourceUrl)) continue;
-                    movie.ImportedFrom = origin.GetLeftPart(UriPartial.Authority) + "/";
-                    movie.ImportedOnly = true;
-                    movie.PortalId = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(movie.SourceUrl)));
-                    added.Add(movie);
-                }
-                SaveLocalImport(added);
-                return new PortalImportBatch(page.Movies.Count, page.Next, "Importação feita diretamente da origem.", "", Local: true);
-            }
+            if (!existingSources.Add(movie.SourceUrl)) continue;
+            movie.ImportedFrom = origin.GetLeftPart(UriPartial.Authority) + "/";
+            movie.ImportedOnly = true;
+            movie.PortalId = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(movie.SourceUrl)));
+            added.Add(movie);
         }
-        return await ImportWordPressCatalogAsync(origin, token);
+        SaveLocalImport(added);
+        return new PortalImportBatch(page.Movies.Count, page.Next, "Importação feita diretamente da origem.", "",
+            page.Total, Local: true, Pages: 1, TotalPages: page.TotalPages);
     }
 
     private static async Task<PublicCatalogPage> ReadPublicCatalogAsync(Uri page, CancellationToken token)
@@ -57,7 +58,9 @@ public partial class MainWindow
                 page = new UriBuilder(new Uri(page, response.Headers.Location)) { Fragment = "" }.Uri;
                 continue;
             }
-            if ((int)response.StatusCode is 401 or 403 or 429)
+            if ((int)response.StatusCode is 408 or 429 or >= 500)
+                throw new HttpRequestException("A origem está temporariamente indisponível.", null, response.StatusCode);
+            if ((int)response.StatusCode is 401 or 403)
                 throw new InvalidDataException("A origem recusou a consulta (HTTP " + (int)response.StatusCode + ").");
             if (!response.IsSuccessStatusCode || response.Content.Headers.ContentType?.MediaType is not ("text/html" or "application/xhtml+xml"))
                 return new([], "");
@@ -114,6 +117,8 @@ public partial class MainWindow
                 current = new Uri(current, response.Headers.Location);
                 continue;
             }
+            if ((int)response.StatusCode is 408 or 429 or >= 500)
+                throw new HttpRequestException("A listagem da origem está temporariamente indisponível.", null, response.StatusCode);
             if (!response.IsSuccessStatusCode || response.Content.Headers.ContentType?.MediaType != "application/json")
                 throw new InvalidDataException("A origem não ofereceu uma listagem pública compatível. Tente o endereço de um filme específico.");
             var bytes = await RemoteFiles.ReadBoundedAsync(response, 2 * 1024 * 1024, timeout.Token);
@@ -166,7 +171,8 @@ public partial class MainWindow
             var pages = response.Headers.TryGetValues("X-WP-TotalPages", out var pageHeaders) && int.TryParse(pageHeaders.FirstOrDefault(), out var pageCount) ? pageCount : 1;
             var total = response.Headers.TryGetValues("X-WP-Total", out var totals) && int.TryParse(totals.FirstOrDefault(), out var totalCount) ? totalCount : count;
             var next = new UriBuilder(current) { Query = string.Join("&", query.Where(part => !part.StartsWith("page="))) + "&page=" + (pageNumber + 1) };
-            return new PortalImportBatch(count, pageNumber < pages ? next.Uri.AbsoluteUri : "", "Importação recuperada diretamente da origem.", "", total, true);
+            return new PortalImportBatch(count, pageNumber < pages ? next.Uri.AbsoluteUri : "",
+                "Importação recuperada diretamente da origem.", "", total, Local: true, Pages: 1, TotalPages: pages);
         }
         throw new InvalidDataException("A origem redirecionou a importação muitas vezes.");
     }

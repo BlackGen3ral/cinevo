@@ -1,2 +1,2 @@
-- Quando o portal atinge um limite, o Cinevo pode importar títulos, capas e temporadas diretamente de catálogos com dados públicos estruturados, com paginação.
-- Corrigido o aviso de retomada em tentativas de importação que não processaram nenhum título.
+- A importação mostra páginas e títulos processados, com os totais quando publicados pela origem.
+- O Cinevo guarda a página da importação e tenta retomá-la automaticamente após falhas temporárias, inclusive ao reabrir o app. Pausas manuais são respeitadas.

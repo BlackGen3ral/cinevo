@@ -6,7 +6,7 @@ namespace Cinevo;
 
 public partial class MainWindow
 {
-    private async Task<object> ImportTmdbAsync(string address)
+    private async Task<PortalImportBatch> ImportTmdbAsync(string address)
     {
         var route = TmdbClient.RouteFromUrl(address)
             ?? throw new InvalidDataException("Abra um filme, série ou temporada no TMDB e cole o endereço dessa ficha. A página inicial do TMDB é um catálogo.");
@@ -20,13 +20,13 @@ public partial class MainWindow
             if (string.IsNullOrWhiteSpace(details.Title)) throw new InvalidDataException("A ficha do TMDB não tem um título.");
             var movie = library.Movies.FirstOrDefault(item => item.IsTmdbImport && TmdbClient.RouteFromUrl(item.TmdbUrl) == route);
             if (movie != null)
-                return new { count = 1, message = "Esta ficha já está em Filmes importados.", local = true };
+                return new(1, "", "Esta ficha já está em Filmes importados.", "", 1, Local: true, Pages: 1, TotalPages: 1);
             var cover = "";
             try { cover = await client.DownloadPosterAsync(details.Poster, route, token); }
             catch (Exception ex) when (!token.IsCancellationRequested && ex is HttpRequestException or IOException or InvalidDataException or TaskCanceledException) { }
             // The classic import dialog and the web interface can run independently.
             if (library.Movies.Any(item => item.IsTmdbImport && TmdbClient.RouteFromUrl(item.TmdbUrl) == route))
-                return new { count = 1, message = "Esta ficha já está em Filmes importados.", local = true };
+                return new(1, "", "Esta ficha já está em Filmes importados.", "", 1, Local: true, Pages: 1, TotalPages: 1);
             movie = new Movie
             {
                 Title = details.Title, Year = details.Year, ImportedOnly = true, IsTmdbImport = true,
@@ -38,7 +38,7 @@ public partial class MainWindow
             try { library.Save(); }
             catch { library.Movies.Remove(movie); throw; }
             Refresh();
-            return new { count = 1, message = "Ficha do TMDB adicionada a Filmes importados.", local = true };
+            return new(1, "", "Ficha do TMDB adicionada a Filmes importados.", "", 1, Local: true, Pages: 1, TotalPages: 1);
         }
         catch (Exception ex) when (!token.IsCancellationRequested &&
             ex is HttpRequestException or JsonException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or TaskCanceledException)

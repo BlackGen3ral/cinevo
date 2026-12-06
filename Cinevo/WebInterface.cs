@@ -398,7 +398,17 @@ public partial class MainWindow
             return await StartDesktopPlaybackAsync(selected);
         }
         if (command.Name == "import-checkpoints")
-            return library.ImportCheckpoints.Where(item => item.Count > 0).OrderByDescending(item => item.Updated).ToArray();
+            return ImportJobs();
+        if (command.Name == "import-start")
+        {
+            StartCatalogImport(command.Address ?? "");
+            return ImportJobs();
+        }
+        if (command.Name is "import-pause" or "import-resume")
+        {
+            SetCatalogImportPaused(command.Address ?? "", command.Name == "import-pause");
+            return ImportJobs();
+        }
         if (command.Name == "movie-sources")
         {
             if (command.Id == null || !webMovies.TryGetValue(command.Id, out var selected) || !library.Movies.Contains(selected))
@@ -494,6 +504,8 @@ public partial class MainWindow
                 var root = command.ImportRoot ?? address;
                 if (!RemoteFiles.IsPublicHttps(root) || root.Length > 4000) throw new InvalidDataException("Origem da importação inválida.");
                 var checkpoint = library.ImportCheckpoints.FirstOrDefault(item => item.Root == root);
+                if (checkpoint?.Managed == true)
+                    throw new InvalidDataException("Acompanhe esta importação pela lista de importações.");
                 var batch = await ImportTrackedBatchAsync(address, command.Continuation, root);
                 if (batch.Count == 0) return batch;
                 if (!command.Continuation || checkpoint == null)
@@ -502,11 +514,7 @@ public partial class MainWindow
                     library.ImportCheckpoints.RemoveAll(item => item.Root == root);
                     library.ImportCheckpoints.Add(checkpoint);
                 }
-                checkpoint.Next = batch.Next.Length > 0 ? batch.Next : batch.Partial.Length > 0 ? address : "";
-                checkpoint.Count += batch.Count;
-                checkpoint.Total = Math.Max(checkpoint.Total, batch.Total);
-                checkpoint.SyncNeeded |= !batch.Local && batch.Count > 0;
-                checkpoint.Updated = DateTime.UtcNow;
+                checkpoint.ApplyBatch(address, batch, DateTime.UtcNow);
                 library.Save();
                 return batch;
             }
@@ -526,7 +534,7 @@ public partial class MainWindow
         }
         if (command.Name == "import-finish")
         {
-            library.ImportCheckpoints.RemoveAll(item => item.Root == command.Address && item.Next.Length == 0);
+            library.ImportCheckpoints.RemoveAll(item => item.Root == command.Address && !item.Managed && item.Next.Length == 0);
             library.Save();
             return null;
         }

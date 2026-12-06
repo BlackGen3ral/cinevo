@@ -877,39 +877,100 @@ function renderUpdate(data) {
   transfer.title = [stage, stageLabel.previousElementSibling.textContent, $('#update-label').textContent].filter(Boolean).join(' · ');
 }
 
-const importing = { root: '', next: '', count: 0, total: 0, syncNeeded: false, continuation: false, running: false, paused: false, seen: new Set() };
-async function pendingImports() {
-  const response = await request('/api/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'import-checkpoints' }) });
-  const checkpoints = await response.json();
+const importCards = new Map();
+const importNumber = new Intl.NumberFormat('pt-BR');
+const importTime = new Intl.DateTimeFormat('pt-BR', { timeStyle: 'short' });
+let importPoll;
+let importRequest = 0;
+
+async function importAction(name, address) {
+  const sequence = ++importRequest;
+  const response = await request('/api/action', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, address })
+  });
+  const jobs = await response.json();
+  if (sequence === importRequest) renderImportJobs(jobs);
+}
+
+function renderImportJobs(jobs) {
   const list = $('#pending-imports');
-  list.replaceChildren();
-  for (const item of checkpoints) {
-    const card = node('section', 'settings-card');
-    card.append(node('strong', '', new URL(item.root).hostname), node('p', '', item.count.toLocaleString('pt-BR') +
-      (item.total ? ' de ' + item.total.toLocaleString('pt-BR') : '') + ' títulos processados.'));
-    card.append(button(item.next ? 'Retomar importação' : 'Finalizar sincronização', 'secondary', () => {
-      if (importing.running) return;
-      importing.root = item.root;
-      importing.next = item.next;
-      importing.count = item.count;
-      importing.total = item.total;
-      importing.syncNeeded = item.syncNeeded;
-      importing.continuation = item.next !== item.root;
-      importing.seen.clear();
-      $('#import-url').value = item.root;
-      runImport(true);
-    }));
-    list.append(card);
+  const keep = new Set();
+  for (const job of jobs) {
+    keep.add(job.root);
+    let card = importCards.get(job.root);
+    if (!card) {
+      const view = node('section', 'settings-card import-job');
+      const heading = node('div', 'import-job-heading');
+      const title = node('strong', '', new URL(job.root).hostname);
+      title.title = job.root;
+      const status = node('span', 'meta');
+      status.setAttribute('aria-live', 'polite');
+      const pages = node('span');
+      const titles = node('span');
+      const counts = node('div', 'import-job-counts');
+      const progress = node('progress');
+      progress.max = 100;
+      progress.setAttribute('aria-label', 'Progresso da importação');
+      const message = node('p', 'meta');
+      const action = button('', 'secondary', async () => {
+        action.disabled = true;
+        try { await importAction(action.dataset.command, job.root); }
+        catch (error) { $('#import-status').textContent = error.message; }
+        finally { action.disabled = false; }
+      });
+      heading.append(title, status);
+      counts.append(pages, titles);
+      view.append(heading, counts, progress, message, action);
+      list.append(view);
+      card = { view, status, pages, titles, progress, message, action };
+      importCards.set(job.root, card);
+    }
+    const { status, pages, titles, progress, message, action } = card;
+    const labels = {
+      running: 'Importando', queued: 'Na fila', waiting: 'Aguardando nova tentativa', paused: 'Pausada',
+      failed: 'Interrompida', syncing: 'Sincronizando', complete: 'Concluída'
+    };
+    const label = labels[job.state] || '';
+    if (status.textContent !== label) status.textContent = label;
+    const formatCount = (count, total, noun) => importNumber.format(count) +
+      (total > 0 ? ' de ' + importNumber.format(total) : '') + ' ' + noun;
+    const pageText = formatCount(job.pages, job.totalPages, job.pages === 1 && !job.totalPages ? 'página' : 'páginas');
+    const titleText = formatCount(job.count, job.total, job.count === 1 && !job.total ? 'título processado' : 'títulos processados');
+    if (pages.textContent !== pageText) pages.textContent = pageText;
+    if (titles.textContent !== titleText) titles.textContent = titleText;
+    const ratio = job.totalPages ? job.pages / job.totalPages : job.total ? job.count / job.total : 0;
+    if (job.state === 'complete') progress.value = 100;
+    else if (ratio > 0) progress.value = Math.min(100, ratio * 100);
+    else if (job.state === 'running') progress.removeAttribute('value');
+    else progress.value = 0;
+    progress.hidden = job.state === 'queued' || !ratio && !['running', 'complete'].includes(job.state);
+    const messageText = job.state === 'waiting'
+      ? (job.message + ' Próxima tentativa às ' + importTime.format(new Date(job.retryAfterUtc)) + '.').trim()
+      : ['failed', 'complete'].includes(job.state) ? job.message : '';
+    if (message.textContent !== messageText) message.textContent = messageText;
+    message.hidden = !messageText;
+    const canResume = ['paused', 'failed', 'waiting'].includes(job.state);
+    action.hidden = !job.next && job.state !== 'waiting';
+    action.dataset.command = canResume ? 'import-resume' : 'import-pause';
+    const actionText = job.state === 'waiting' ? 'Tentar agora' : canResume ? 'Retomar' : 'Pausar';
+    if (action.textContent !== actionText) action.textContent = actionText;
+  }
+  for (const [root, card] of importCards) {
+    if (keep.has(root)) continue;
+    card.view.remove();
+    importCards.delete(root);
   }
 }
+
 async function openImport() {
   if (!$('#import-dialog').open) $('#import-dialog').showModal();
-  if (importing.running) return;
+  if (!importPoll) importPoll = setInterval(() => importAction('import-checkpoints').catch(() => {}), 1500);
   try {
-    await pendingImports();
+    await importAction('import-checkpoints');
     const response = await request('/api/action', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'catalog-sources' })
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'catalog-sources' })
     });
     const sources = await response.json();
     const select = $('#saved-source');
@@ -926,119 +987,28 @@ async function openImport() {
   } catch (error) { $('#import-status').textContent = error.message; }
 }
 
-async function runImport(finishing = false) {
-  if ((!importing.next && !finishing) || importing.running) return;
-  importing.running = true;
-  importing.paused = false;
-  $('#start-import').disabled = $('#import-url').disabled = $('#close-import').disabled = true;
-  $('#reimport-source').disabled = $('#saved-source').disabled = true;
-  $('#pause-import').hidden = $('#pause-import').disabled = false;
-  $('#resume-import').hidden = true;
-  const progress = $('#import-status');
-  let count = importing.count;
-  let total = importing.total;
-  let syncNeeded = importing.syncNeeded;
-  let message = '';
-  try {
-    while (importing.next && !importing.paused) {
-      const address = importing.next;
-      progress.textContent = count ? count + (total ? ' de ' + total : '') + ' títulos processados. Buscando próximas páginas…' : 'Buscando filmes no endereço…';
-      const result = await (await request('/api/action', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: 'import-batch', address, continuation: importing.continuation, importRoot: importing.root })
-      })).json();
-      if (!result.count && result.partial && !count) {
-        importing.next = '';
-        message = result.partial;
-        break;
-      }
-      count += result.count;
-      total = Math.max(total, result.total || 0);
-      syncNeeded ||= !result.local && result.count > 0;
-      importing.count = count;
-      importing.total = total;
-      importing.syncNeeded = syncNeeded;
-      importing.next = result.next || '';
-      importing.continuation = true;
-      if (result.partial) { message = result.partial; break; }
-      importing.seen.add(address);
-      if (importing.seen.has(importing.next)) {
-        message = 'O site repetiu uma página do catálogo.';
-        importing.next = '';
-        break;
-      }
-      message = result.message;
-    }
-    if (importing.paused && importing.next) message = 'Importação pausada.';
-  } catch (error) {
-    message = error.message;
-    if (!count) importing.next = '';
-  } finally {
-    $('#pause-import').hidden = true;
-    if (count) {
-      progress.textContent = 'Atualizando Filmes importados…';
-      try {
-        await refresh();
-        if (syncNeeded) await request('/api/action', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: 'sync-imports' })
-        });
-        if (syncNeeded) await refresh();
-        if (!importing.next) await request('/api/action', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: 'import-finish', address: importing.root })
-        });
-      } catch (error) { message = error.message; }
-    }
-    if (count > 1) {
-      const summary = count + ' títulos processados.';
-      message = message.endsWith('processados.') ? summary : summary + ' ' + message;
-    }
-    progress.textContent = message;
-    importing.running = false;
-    $('#resume-import').hidden = !importing.next;
-    $('#start-import').disabled = $('#import-url').disabled = $('#close-import').disabled = false;
-    $('#reimport-source').disabled = $('#saved-source').disabled = false;
-    pendingImports().catch(() => {});
-  }
-}
-$('#import-form').onsubmit = event => {
+$('#import-form').onsubmit = async event => {
   event.preventDefault();
-  if (importing.running) return;
+  const start = $('#start-import');
+  if (start.disabled) return;
+  start.disabled = true;
+  $('#import-status').textContent = '';
   try {
-    const address = new URL($('#import-url').value);
-    if (address.protocol !== 'https:') throw new Error();
-    address.hash = '';
-    importing.next = address.href;
-    importing.root = address.href;
-    importing.count = importing.total = 0;
-    importing.syncNeeded = false;
-  } catch {
-    $('#import-status').textContent = 'Cole um endereço HTTPS público completo.';
-    return;
-  }
-  importing.continuation = false;
-  importing.seen.clear();
-  runImport();
+    await importAction('import-start', $('#import-url').value.trim());
+  } catch (error) { $('#import-status').textContent = error.message; }
+  finally { start.disabled = false; }
 };
-$('#pause-import').onclick = () => {
-  importing.paused = true;
-  $('#pause-import').disabled = true;
-  $('#import-status').textContent = 'Pausando após as páginas em andamento…';
-};
-$('#resume-import').onclick = () => runImport(true);
 $('#reimport-source').onclick = () => {
-  if (importing.running || !$('#saved-source').value) return;
+  if (!$('#saved-source').value) return;
   $('#import-url').value = $('#saved-source').value;
   $('#import-form').requestSubmit();
 };
 $('#close-import').onclick = () => $('#import-dialog').close();
-$('#import-dialog').addEventListener('cancel', event => {
-  if (importing.running) event.preventDefault();
+$('#import-dialog').addEventListener('close', () => {
+  clearInterval(importPoll);
+  importPoll = null;
+  importRequest++;
 });
-
 let detailId;
 document.addEventListener('click', event => {
   const section = event.target.closest('[data-section]');

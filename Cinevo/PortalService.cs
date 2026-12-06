@@ -32,7 +32,8 @@ public sealed class PortalFeed
 public sealed record PortalSyncResult(int Added, int Total);
 public sealed record PortalDownload(string Url, string Label, string Kind);
 public sealed record PortalDownloads(List<PortalDownload> Options);
-public sealed record PortalImportBatch(int Count, string Next, string Message, string Partial, int Total = 0, bool Local = false, int? Changed = null);
+public sealed record PortalImportBatch(int Count, string Next, string Message, string Partial, int Total = 0, bool Local = false,
+    int? Changed = null, int Pages = 0, int TotalPages = 0);
 public static class PortalService
 {
     public const string DefaultEndpoint = "https://cinevo-portal.arthurgabrielfera.workers.dev";
@@ -94,7 +95,11 @@ public static class PortalService
         var bytes = await RemoteFiles.ReadBoundedAsync(response, 16 * 1024, timeout.Token);
         if (!response.IsSuccessStatusCode)
         {
-            throw ImportResponseError((int)response.StatusCode, bytes);
+            var error = ImportResponseError((int)response.StatusCode, bytes);
+            if ((int)response.StatusCode is 408 or 429 or >= 500 ||
+                error.Message == "O site não respondeu com uma página disponível.")
+                throw new HttpRequestException(error.Message, error, response.StatusCode);
+            throw error;
         }
         try { return JsonSerializer.Deserialize<PortalImportBatch>(bytes, JsonOptions)
             ?? throw new InvalidDataException("O portal retornou uma importação vazia. Tente novamente."); }

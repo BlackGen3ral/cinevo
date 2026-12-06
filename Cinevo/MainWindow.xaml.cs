@@ -43,6 +43,7 @@ public partial class MainWindow : Window
         if (Updater.IsInstalled) _ = Task.Run(Updater.CleanInstalledUpdatesAsync);
         var update = library.AutoUpdate && Updater.IsInstalled ? CheckUpdate(false) : Task.CompletedTask;
         await webStartup;
+        _ = RunCatalogImportsAsync();
         if(library.EnableTv)try{await TvActionAsync(new("tv-start",null,null,false));}catch(Exception){Status.Text="A central TV não pôde iniciar. Confira Conta e TV.";}
         if (!closed && !webShown) { Show(); Activate(); }
         if (closed) return;

@@ -254,12 +254,18 @@ async function wordpressPage(response, url) {
  const pages = Number(response.headers.get('X-WP-TotalPages'));
  const next = new URL(url);
  next.searchParams.set('page',String(page+1));
- return {items,next:Number.isSafeInteger(pages) && page < pages ? next.href : '',total:Number(response.headers.get('X-WP-Total')) || 0};
+ return {items,next:Number.isSafeInteger(pages) && page < pages ? next.href : '',
+  total:Number(response.headers.get('X-WP-Total')) || 0,totalPages:Number.isSafeInteger(pages) && pages > 0 ? pages : 0};
 }
 
 async function importPage(value,options={}){
  const initial=publicUrl(value);const {response,url}=await fetchPublic(initial.href,options);
- if(!response.ok){await response.body?.cancel();throw new ImportError(response.status===401||response.status===403?'O site exige acesso ou bloqueou a importação. Abra-o na origem.':'O site não respondeu com uma página disponível.',422);}
+ if(!response.ok){
+  await response.body?.cancel();
+  if(response.status===408||response.status===429||response.status>=500)
+   throw new ImportError('O site está temporariamente indisponível.',503);
+  throw new ImportError(response.status===401||response.status===403?'O site exige acesso ou bloqueou a importação. Abra-o na origem.':'A página não está disponível neste endereço.',422);
+ }
  const type=response.headers.get('content-type')||'';
  if (wordpressPostsUrl(url) && /application\/json/.test(type)) return wordpressPage(response,url);
  if(type.startsWith('video/')||mediaUrl(url.href,url)&&!type.includes('html')){
@@ -291,7 +297,11 @@ async function importPage(value,options={}){
  const items=await parsePage(html,url.href,options.Rewriter, options.catalogPage || !!pagination);
  if(!items.length)throw new ImportError('Não encontramos informações públicas nessa página. Sites que dependem de login ou carregamento por scripts podem não ser compatíveis.',422);
  const next = items.some(item => item.linkOnly) || items.length > 1 || options.catalogPage || items[0]?.sourceUrl !== url.href && !items[0]?.streamUrl ? pagination : '';
- return {items,next};
+ const summary = next || options.catalogPage
+  ? entities(html).match(/>\s*P[áa]gina\s+\d+\s+de\s+([\d.]+)\s*\(\s*([\d.]+)\s+(?:itens|títulos|filmes)\s*\)/i)
+  : null;
+ const positive = value => { const number = Number((value || '').replace(/\./g, '')); return Number.isSafeInteger(number) && number > 0 ? number : 0; };
+ return {items,next,totalPages:positive(summary?.[1]),total:positive(summary?.[2])};
 }
 
 export async function importAddress(value, options = {}) {
@@ -304,6 +314,7 @@ export async function importCatalog(value, options = {}) {
  let next = publicUrl(value).href;
  let partial = '';
  let total = 0;
+ let pages = 0, totalPages = 0;
  while (next && !visited.has(next) && visited.size < 4) {
   const address = next;
   visited.add(address);
@@ -319,6 +330,8 @@ export async function importCatalog(value, options = {}) {
    break;
   }
   total = Math.max(total,page.total || 0);
+  totalPages = Math.max(totalPages,page.totalPages || 0);
+  pages++;
   for (const item of page.items) {
    if (!item.linkOnly || visited.size === 1 && !page.next && !options.catalogPage) {
     const key = item.sourceUrl + '|' + item.title.toLowerCase();
@@ -332,7 +345,7 @@ export async function importCatalog(value, options = {}) {
   partial = 'O site repetiu uma página do catálogo.';
   next = '';
  }
- return {items:[...items.values()],next,partial,total};
+ return {items:[...items.values()],next,partial,total,pages,totalPages};
 }
 
 export async function loadDownloads(value,options = {}) {

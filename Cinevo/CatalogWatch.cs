@@ -8,8 +8,60 @@ public sealed class ImportCheckpoint
     public string Next { get; set; } = "";
     public int Count { get; set; }
     public int Total { get; set; }
+    public int Pages { get; set; }
+    public int TotalPages { get; set; }
+    public bool Managed { get; set; }
+    public bool Paused { get; set; }
+    public bool Failed { get; set; }
+    public int Failures { get; set; }
+    public DateTime RetryAfterUtc { get; set; }
+    public string Message { get; set; } = "";
+    public HashSet<string> Visited { get; set; } = new(StringComparer.Ordinal);
     public bool SyncNeeded { get; set; }
     public DateTime Updated { get; set; } = DateTime.UtcNow;
+
+    internal bool CanRun(DateTime now) => Managed && !Paused && !Failed && Next.Length > 0 && RetryAfterUtc <= now;
+
+    internal void Retry(string message, DateTime now)
+    {
+        Failures = Math.Min(Failures + 1, 6);
+        RetryAfterUtc = now.AddSeconds(Math.Min(300, 15 * (1 << (Failures - 1))));
+        Message = message;
+        Updated = now;
+    }
+
+    internal void ApplyBatch(string address, PortalImportBatch batch, DateTime now)
+    {
+        Count += batch.Count;
+        var firstPage = CatalogWatch.PageNumber(address);
+        var nextPage = CatalogWatch.PageNumber(batch.Next);
+        var pageCount = batch.Pages > 0 ? batch.Pages :
+            firstPage > 0 && nextPage > firstPage ? nextPage - firstPage : batch.Count > 0 ? 1 : 0;
+        Pages += pageCount;
+        if (batch.Total > 0) Total = batch.Total;
+        if (batch.TotalPages > 0) TotalPages = batch.TotalPages;
+        SyncNeeded |= !batch.Local && batch.Count > 0;
+        Updated = now;
+        var next = batch.Next.Length > 0 ? CatalogWatch.NormalizeImportAddress(batch.Next) : "";
+        if (batch.Partial.Length > 0 && next.Length == 0 && batch.Count == 0) next = address;
+        if (pageCount > 0) Visited.Add(address);
+        if (next.Length > 0 && (!RemoteFiles.IsPublicHttps(next) || Visited.Contains(next)))
+        {
+            Failed = true;
+            Message = "A origem repetiu uma página ou retornou uma continuação inválida.";
+            return;
+        }
+        Next = next;
+        if (batch.Partial.Length > 0 && Next.Length > 0)
+        {
+            if (pageCount > 0) Failures = 0;
+            Retry(batch.Partial, now);
+            return;
+        }
+        Failures = 0;
+        RetryAfterUtc = default;
+        Message = batch.Partial.Length > 0 ? batch.Partial : batch.Message;
+    }
 }
 
 public sealed class CatalogSource
@@ -28,6 +80,15 @@ public static class CatalogWatch
 {
     private static readonly TimeSpan HeadInterval = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan FullInterval = TimeSpan.FromDays(1);
+
+    internal static int PageNumber(string address)
+    {
+        if (!Uri.TryCreate(address, UriKind.Absolute, out var uri)) return 0;
+        var query = Regex.Match(uri.Query, @"[?&](?:page|paged)=(\d+)(?:&|$)", RegexOptions.IgnoreCase);
+        var path = Regex.Match(uri.AbsolutePath, @"/(?:page|pagina)/(\d+)/?$", RegexOptions.IgnoreCase);
+        return int.TryParse((query.Success ? query : path).Groups[1].Value, out var number) && number > 0
+            ? number : uri.AbsolutePath == "/" ? 1 : 0;
+    }
 
     public static string NormalizeImportAddress(string address)
     {

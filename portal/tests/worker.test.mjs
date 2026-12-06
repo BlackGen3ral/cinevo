@@ -58,9 +58,11 @@ test('pagination continues in batches and includes a final page with one movie',
  const first=await(await mf.dispatchFetch('https://portal.test/__catalog')).json();
  assert.deepEqual(first.items.map(item=>item.title),['Filme 1','Filme 2','Filme 3','Filme 4']);
  assert.match(first.next,/page=5$/);
+ assert.equal(first.pages,4);
  const last=await(await mf.dispatchFetch('https://portal.test/__catalog?more')).json();
  assert.deepEqual(last.items.map(item=>item.title),['Filme 5','Filme 6']);
  assert.equal(last.next,'');
+ assert.equal(last.pages,2);
 });
 test('numbered pagination retains visible cards missing from metadata and reports a blocked page',async()=>{
  const result=await(await mf.dispatchFetch('https://portal.test/__numbered')).json();
@@ -69,6 +71,7 @@ test('numbered pagination retains visible cards missing from metadata and report
  assert.equal(result.items[0].coverUrl,'https://catalog.example.org/1.jpg');
  assert.match(result.next,/page=3$/);
  assert.match(result.partial,/bloqueou/);
+ assert.equal(result.pages,2);
 });
 test('a film page with related cards imports the selected film',async()=>{
  const items=await parse('<meta property="og:type" content="article"><meta property="og:title" content="Filme selecionado - Nome do site"><main><h1>Filme selecionado</h1></main><a href="/filmes/1"><img src="/1.jpg" alt="Related 1"></a><a href="/filmes/2"><img src="/2.jpg" alt="Related 2"></a>');
@@ -129,6 +132,8 @@ test('switching legacy catalog to WordPress preserves IDs and concurrent imports
  assert.equal(repeated.status,200);
  const batch=await repeated.json();
  assert.equal(batch.count,8);
+ assert.equal(batch.pages,4);
+ assert.equal(batch.totalPages,5);
  assert.equal(batch.changed,0);
 });
 

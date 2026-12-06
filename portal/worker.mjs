@@ -58,7 +58,7 @@ export default {async fetch(request,env){
   if(url.pathname==='/api/import'&&request.method==='POST'){
    const text=await boundedText(request,8192);let data;try{data=JSON.parse(text);}catch{throw new ImportError('Endereço inválido.');}
    if(typeof data.url!=='string'||data.url.length>4000)throw new ImportError('Cole o endereço da página.');
-   const {items:imported,next,partial,total}=await importCatalog(data.url,{catalogPage:data.continuation===true});
+   const {items:imported,next,partial,total,pages,totalPages}=await importCatalog(data.url,{catalogPage:data.continuation===true});
    const statements=[];
    for(const item of imported){
     const identity = item.canonicalSource ? item.sourceUrl : item.sourceUrl+'|'+item.title.toLowerCase();
@@ -80,7 +80,7 @@ export default {async fetch(request,env){
    const count = imported.length;
    const savedLink = count === 1 && imported[0].linkOnly;
    const message = savedLink?'Salvamos o link da página. Nenhum filme foi identificado. Tente o endereço de um filme específico.':`${count} ${count===1?'título processado':'títulos processados'}.`;
-   return json({count,changed,next,message,partial,total});
+   return json({count,changed,next,message,partial,total,pages,totalPages});
   }
   const match=url.pathname.match(/^\/api\/items\/([a-f0-9]{64})(\/cover|\/downloads)?$/);
   if(match&&request.method==='DELETE'&&!match[2]){await env.DB.prepare('DELETE FROM catalog_items WHERE id=? AND owner_hash=?').bind(match[1],owner).run();return json({ok:true});}
