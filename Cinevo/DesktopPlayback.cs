@@ -125,7 +125,7 @@ public partial class MainWindow
                 if (movie.PreferredAudioTrack is int audio && engine.Tracks(true).Any(track => track.Id == audio)) engine.AudioTrack(audio);
                 if (movie.PreferredSubtitleTrack is int subtitle && engine.Tracks(false).Any(track => track.Id == subtitle)) engine.SubtitleTrack(subtitle);
                 engine.SubtitleDelay = movie.SubtitleDelayMilliseconds * 1000L;
-                if (!movie.Watched && movie.ResumeMilliseconds > 1000 && movie.ResumeMilliseconds < engine.Length - 1000)
+                if (!movie.Watched && movie.ResumeMilliseconds > 1000 && movie.ResumeMilliseconds < engine.Length)
                     engine.Time = movie.ResumeMilliseconds;
                 else if (movie.Watched)
                 {
@@ -152,25 +152,26 @@ public partial class MainWindow
     {
         var engine = session.Engine;
         var movie = session.Movie;
+        var state = engine.State;
+        var position = engine.Time;
         session.LastSave = Environment.TickCount64;
-        if (engine.State == 6)
+        if (state == 6)
         {
             if (session.MarkedComplete) return;
             movie.Watched = true;
             movie.ResumeMilliseconds = 0;
         }
-        else if (session.Resumed && engine.State is 3 or 4 && engine.Time >= 0 && engine.Time != session.LastPosition)
+        else if (session.Resumed && state is 3 or 4 && position >= 0 && position != session.LastPosition)
         {
             movie.DurationMilliseconds = Math.Max(0, engine.Length);
-            movie.ResumeMilliseconds = engine.Time;
-            movie.Watched = movie.DurationMilliseconds > 0 && movie.ResumeMilliseconds >= movie.DurationMilliseconds * .95;
-            if (movie.Watched) movie.ResumeMilliseconds = 0;
+            movie.ResumeMilliseconds = movie.DurationMilliseconds > 0 ? Math.Min(position, movie.DurationMilliseconds - 1) : position;
+            movie.Watched = false;
         }
         else return;
 
         library.Save();
-        session.LastPosition = engine.Time;
-        session.MarkedComplete = engine.State == 6;
+        session.LastPosition = position;
+        session.MarkedComplete = state == 6;
     }
 
     private async Task StopDesktopPlaybackAsync()

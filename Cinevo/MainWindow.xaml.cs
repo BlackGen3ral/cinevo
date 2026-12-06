@@ -263,7 +263,7 @@ public partial class MainWindow : Window
             UpdateButton.Visibility = installer == null ? Visibility.Collapsed : Visibility.Visible;
             if (installer != null)
             {
-                updateProgress = new("ready");
+                updateProgress = new("ready", Version: Path.GetFileName(Path.GetDirectoryName(installer)));
                 if (installRequested) BeginInstall();
                 else Status.Text = "Atualização pronta. Clique em Atualizar para instalar e reiniciar.";
             }
@@ -289,7 +289,6 @@ public partial class MainWindow : Window
         if (webDialogOpen)
         {
             Status.Text = "Feche o player ou a janela aberta para instalar a atualização.";
-            updateProgress = new("ready");
             installRequested = false;
             return;
         }

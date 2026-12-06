@@ -407,7 +407,7 @@
       document.removeEventListener('fullscreenchange', fullscreenChanged);
       dialog.remove();
       if (active?.session === session) active = null;
-      transferAction('player-stop', session).then(() => refresh(false, true)).catch(() => {});
+      transferAction('player-stop', session).then(() => refresh(false, true)).catch(error => { $('#status').textContent = error.message; });
     }, { once: true });
     dialog.showModal();
     fullscreenChanged();

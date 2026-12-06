@@ -17,7 +17,7 @@ public static class Updater
         http.DefaultRequestHeaders.UserAgent.ParseAdd("Cinevo/" + CurrentVersion);
         return await DownloadAsync(http, Version.Parse(CurrentVersion), StagingDirectory, token, progress).ConfigureAwait(false);
     }
-    public sealed record UpdateProgress(string Stage, long Received = 0, long? Total = null);
+    public sealed record UpdateProgress(string Stage, long Received = 0, long? Total = null, string? Version = null);
 
     internal static async Task CleanInstalledUpdatesAsync()
     {
@@ -95,7 +95,7 @@ public static class Updater
         var target = Path.Combine(directory, packageName);
         if (File.Exists(target))
         {
-            progress?.Report(new("verify"));
+            progress?.Report(new("verify", Version: latest.ToString()));
             if ((await HashAsync(target, token).ConfigureAwait(false)).Equals(hash, StringComparison.OrdinalIgnoreCase))
             {
                 CleanCache(stagingDirectory, current, latest);
@@ -109,7 +109,7 @@ public static class Updater
             var total = download.Content.Headers.ContentLength;
             long received = 0;
             var lastReport = Environment.TickCount64;
-            progress?.Report(new("download", received, total));
+            progress?.Report(new("download", received, total, latest.ToString()));
             await using (var output = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 65536, useAsync: true))
             await using (var source = await download.Content.ReadAsStreamAsync(token).ConfigureAwait(false))
             {
@@ -121,12 +121,12 @@ public static class Updater
                     received += count;
                     if (Environment.TickCount64 - lastReport >= 200)
                     {
-                        progress?.Report(new("download", received, total));
+                        progress?.Report(new("download", received, total, latest.ToString()));
                         lastReport = Environment.TickCount64;
                     }
                 }
             }
-            progress?.Report(new("verify", received, total));
+            progress?.Report(new("verify", received, total, latest.ToString()));
             var actual = await HashAsync(temp, token).ConfigureAwait(false);
             if (!actual.Equals(hash, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("O instalador baixado falhou na verificação de integridade.");
         }

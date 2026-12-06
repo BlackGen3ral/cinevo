@@ -355,9 +355,13 @@ body{background:radial-gradient(ellipse at 80% 0,#25223933,transparent 48%),var(
 .series-synopsis{max-width:65ch;margin-top:8px;max-height:8em;overflow:auto}
 .series-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:13px}
 .series-toolbar:empty{display:none}
-.series-hub .button.primary{color:#f8faff;border-color:#aaa8ff99;background:linear-gradient(125deg,#354c9e,#4e4499);box-shadow:0 5px 18px #111b543f}
-.series-hub .button.primary:hover{background:linear-gradient(125deg,#415bb0,#5b50ac);border-color:#c1c4ff}
-.series-hub .button.primary:focus-visible{outline-color:#c1c4ff}
+.accent-field{grid-column:1/-1;min-width:0;margin:0;padding:0;border:0}
+.accent-field legend{margin-bottom:10px;color:#ded9ec;font-size:14px}
+.accent-swatches{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:7px}
+.accent-option{display:flex;align-items:center;gap:7px;padding:8px;border:1px solid #c3caff25;border-radius:9px;color:#e2e5f3;font-size:12px;cursor:pointer}
+.accent-option:has(:checked){border-color:var(--button-edge);background:#d1cfff12}
+.accent-option input{width:14px;height:14px;margin:0;accent-color:var(--button-edge)}
+.accent-chip{width:19px;height:19px;flex:none;border-radius:5px;background:linear-gradient(125deg,var(--button-a),var(--button-b));border:1px solid var(--button-edge)}
 .series-next-code,.episode-number,.season-count{font-variant-numeric:tabular-nums}
 .series-next-code{color:#dcc9f1;font-size:12px;padding:0 6px;white-space:nowrap}
 .season-tabs{display:flex;gap:8px;overflow:auto;padding:8px 4px 12px;margin:14px 0 4px}
@@ -389,6 +393,10 @@ body{background:radial-gradient(ellipse at 80% 0,#25223933,transparent 48%),var(
 .series-source-list{padding:0 8px 8px}
 .series-source-row small{display:block;color:#b5bdd0;font-size:12px;margin-top:4px;overflow-wrap:anywhere}
 .series-trailer{margin-top:16px}
+.cover-menu{position:fixed;inset:auto;margin:0;width:min(252px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;padding:8px;border:1px solid #b8c5ff40;border-radius:13px;background:#171c2b;color:#f0eef7;box-shadow:0 12px 36px #0009}
+.cover-menu:popover-open{display:grid;gap:4px}
+.cover-menu-title{padding:7px 8px;font-size:12px;color:#ccd2e8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cover-menu .button{justify-content:flex-start;text-align:left;min-height:34px;padding:6px 8px}
 @media(max-width:550px){
  .series-main-poster{align-self:flex-start}
  .series-hub .episode-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 10px}
@@ -412,6 +420,16 @@ body{background:radial-gradient(ellipse at 80% 0,#25223933,transparent 48%),var(
 ::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}::view-transition-old(root){display:none}::view-transition-group(cinevo-cover){animation-duration:.32s;animation-timing-function:cubic-bezier(.22,1,.36,1)}::view-transition-old(cinevo-cover),::view-transition-new(cinevo-cover){height:100%;object-fit:cover;border-radius:14px}
 @media(prefers-reduced-motion:no-preference){body{transition:grid-template-columns .24s cubic-bezier(.22,1,.36,1)}}
 @media(max-width:700px){.sidebar-collapsed{--rail:68px}.detail-header{min-height:320px}.detail-header h2{font-size:26px}}
+#details .detail-header{min-height:0;align-items:center}
+#details .detail-intro .actions{margin-top:16px}
+#details .playback-availability{flex-basis:100%;margin:0}
+#details .detail-information{align-items:start}
+.detail-seasons{margin-top:22px;padding-top:17px;border-top:1px solid var(--line)}
+.detail-season-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:8px}
+.detail-season-link{display:grid;justify-items:start;gap:4px;text-align:left}
+.detail-season-link small{font-size:11px;font-weight:400;color:#b9c2da}
+.detail-tools summary{cursor:pointer;font-size:14px;font-weight:600}
+.detail-tool-actions{margin-top:10px}
 
 .sidebar-collapsed .sidebar-support>button::before{font-family:"Segoe Fluent Icons","Segoe MDL2 Assets"}.sidebar-collapsed .sidebar-support>button[data-sidebar-kind=account]::before{content:'\e77b'}.sidebar-collapsed .sidebar-support>button[data-sidebar-kind=settings]::before{content:'\e713'}.sidebar-collapsed .sidebar-support>button[data-sidebar-kind=news]::before{content:'\e8a5'}
 ::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}::view-transition-old(root){display:none}::view-transition-group(cinevo-cover){animation-duration:.32s;animation-timing-function:cubic-bezier(.22,1,.36,1)}::view-transition-old(cinevo-cover),::view-transition-new(cinevo-cover){height:100%;object-fit:cover}

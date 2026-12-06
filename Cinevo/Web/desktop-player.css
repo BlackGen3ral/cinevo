@@ -169,12 +169,11 @@ html:has(.desktop-player[open]) { overflow: hidden; }
 .desktop-player .desktop-playback-buttons .primary {
   width: 51px;
   height: 51px;
-  border: 1px solid #e8daf8;
-  background: #eadcf9;
-  color: #211530;
+  border: 1px solid var(--button-edge);
+  background: linear-gradient(125deg,var(--button-a),var(--button-b));
+  color: #f8faff;
   box-shadow: 0 4px 16px #0c071c6b;
 }
-.desktop-player .desktop-playback-buttons .primary:hover { background: #f8efff; }
 .desktop-player .desktop-icon-button::before, .desktop-player .desktop-playback-buttons .primary::before,
 .desktop-player .desktop-center-play::before {
   display: block;

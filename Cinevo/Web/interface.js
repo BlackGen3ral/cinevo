@@ -1,9 +1,11 @@
 // Preferences are stored by the local app, independently for each viewer.
-let visualStyle = {covers:'medium',glow:65,clickVolume:30,density:'comfortable'};
+let visualStyle = {covers:'medium',glow:65,clickVolume:30,density:'comfortable',accent:'indigo'};
+const buttonColors = [['indigo','Azul-violeta'],['blue','Azul'],['violet','Violeta'],['teal','Petróleo'],['amber','Âmbar'],['rose','Rosa']];
 function applyVisualStyle(value) {
   visualStyle=value;
   const root=document.documentElement;
   root.dataset.covers=value.covers;root.dataset.density=value.density;
+  root.dataset.accent=value.accent || 'indigo';
   root.style.setProperty('--focus-glow',String(value.glow/100));
   root.dataset.glow=value.glow===0?'off':'on';
   applyImportCoverWidth(value.importCoverWidth||({small:138,medium:178,large:224}[value.covers]||178));
@@ -18,7 +20,20 @@ async function openAppearance(){
   const density=select('Densidade da interface','density',[['compact','Compacta'],['comfortable','Confortável'],['spacious','Espaçosa']]);
   const range=(label,name)=>{const wrap=node('label','smart-field'),title=node('span'),input=node('input');input.name=name;input.type='range';input.min=0;input.max=100;input.step=1;input.value=original[name];const update=()=>title.textContent=label+' · '+input.value+'%';input.addEventListener('input',update);update();wrap.append(title,input);form.append(wrap);return input;};
   const glow=range('Intensidade do brilho','glow'),volume=range('Volume dos cliques','clickVolume');
-  const read=()=>({...original,covers:covers.value,density:density.value,glow:+glow.value,clickVolume:+volume.value});
+  const colorField=node('fieldset','accent-field');
+  colorField.append(node('legend','','Cor dos botões'));
+  const swatches=node('div','accent-swatches');
+  for (const [value,label] of buttonColors) {
+    const choice=node('label','accent-option');
+    choice.dataset.accent=value;
+    const radio=node('input');radio.type='radio';radio.name='accent';radio.value=value;
+    radio.checked=value===(original.accent||'indigo');
+    choice.append(radio,node('span','accent-chip'),node('span','',label));
+    swatches.append(choice);
+  }
+  colorField.append(swatches);form.append(colorField);
+  const read=()=>({...original,covers:covers.value,density:density.value,glow:+glow.value,clickVolume:+volume.value,
+    accent:new FormData(form).get('accent') || 'indigo'});
   form.addEventListener('input',()=>applyVisualStyle(read()));
   view.body.append(node('p','meta','Prévia imediata. O brilho mantém o contorno de foco visível. As preferências ficam salvas neste PC por perfil e são aplicadas também no modo TV ao conectar.'));
   const sample=button('Ouvir clique','secondary',()=>window.CinevoControls?.previewSound?.());view.body.append(sample);

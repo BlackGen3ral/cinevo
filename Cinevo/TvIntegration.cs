@@ -13,7 +13,7 @@ public partial class MainWindow
                     if(!webMovies.TryGetValue(id,out var m)||!library.Movies.Contains(m)||m.ImportedOnly)return;
                     var viewer=CheckViewer(string.IsNullOrEmpty(profile)?null:profile);var state=Viewers.Get(m,viewer,library.ActiveViewer);
                     if(favorite.HasValue)state=state with{Favorite=favorite.Value};
-                    else{m.DurationMilliseconds=duration;var watched=duration>0&&position>=duration*.95;state=state with{Watched=watched,Resume=watched?0:position};}
+                    else{m.DurationMilliseconds=duration;var watched=duration>0&&position>=duration;state=state with{Watched=watched,Resume=watched?0:position};}
                     Viewers.Set(m,viewer,library.ActiveViewer,state);
                     library.Save();Refresh();
                 }).Task,

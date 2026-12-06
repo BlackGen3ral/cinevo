@@ -20,3 +20,4 @@
 .tv-episode{margin:6px 0}
 .tv-series-sources{border:1px solid #b8c5e326;border-radius:14px;padding:10px 14px;margin-top:12px}
 .tv-series-sources summary{padding:10px 4px;cursor:pointer;color:#ded3ef}
+#film #watch,#pair-form button[type=submit]{background:linear-gradient(125deg,var(--button-a),var(--button-b));border-color:var(--button-edge);color:#f8faff}

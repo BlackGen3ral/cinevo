@@ -192,6 +192,45 @@ function renderHero(movie, home) {
   }
 }
 
+const coverMenu = node('div', 'cover-menu');
+coverMenu.setAttribute('popover', 'auto');
+coverMenu.setAttribute('role', 'group');
+coverMenu.setAttribute('aria-label', 'Opções da capa');
+document.body.append(coverMenu);
+
+function openCoverMenu(event, movie, posterButton) {
+  event.preventDefault();
+  if (coverMenu.matches(':popover-open')) coverMenu.hidePopover();
+  coverMenu.replaceChildren(node('strong', 'cover-menu-title', movie.title));
+  const addAction = (label, icon, action) => {
+    const control = button(label, 'secondary', () => {
+      coverMenu.hidePopover();
+      posterButton.focus({preventScroll:true});
+      action();
+    });
+    control.dataset.icon = icon;
+    coverMenu.append(control);
+  };
+  if (movie.importedOnly) addAction('Adicionar à biblioteca', 'add', () => send('add-to-library', movie.id));
+  addAction(movie.favorite ? 'Remover dos favoritos' : 'Favoritar', 'favorite', () => send('favorite', movie.id));
+  addAction(movie.watched ? 'Marcar como não assistido' : 'Marcar como assistido', 'info', () => send('watched', movie.id));
+  addAction('Editar detalhes e capa', 'info', () => send('details', movie.id));
+  addAction('Mais informações', 'info', () => showDetails(movie, true));
+  coverMenu.showPopover();
+  const rect = posterButton.getBoundingClientRect();
+  const x = event.clientX || rect.left + 12;
+  const y = event.clientY || rect.top + 12;
+  coverMenu.style.left = Math.max(8, Math.min(x, innerWidth - coverMenu.offsetWidth - 8)) + 'px';
+  coverMenu.style.top = Math.max(8, Math.min(y, innerHeight - coverMenu.offsetHeight - 8)) + 'px';
+  coverMenu.querySelector('button')?.focus({preventScroll:true});
+  coverMenu.onkeydown = key => {
+    if (key.key !== 'Escape') return;
+    key.preventDefault();
+    coverMenu.hidePopover();
+    posterButton.focus({preventScroll:true});
+  };
+}
+
 function movieCard(movie) {
   const card = node('article', 'card');
   card.dataset.movie = movie.id;
@@ -199,6 +238,7 @@ function movieCard(movie) {
   open.type = 'button';
   open.title = movie.title;
   open.onclick = () => openWithCover(movie,open.querySelector('img'));
+  open.oncontextmenu = event => openCoverMenu(event, movie, open);
   const art = node('span', 'poster', movie.title[0]?.toUpperCase() || 'C');
   const image = poster(movie);
   if (image) { art.append(image); imageObserver.observe(image); }
@@ -225,12 +265,6 @@ function movieCard(movie) {
     play.dataset.icon = 'play';
     play.setAttribute('aria-label', 'Assistir ' + movie.title);
     card.append(play);
-  }
-  if (movie.importedOnly) {
-    const add = command('Adicionar à biblioteca', 'secondary', 'add-to-library', movie.id);
-    add.dataset.icon = 'add';add.dataset.controlAction='add';
-    add.setAttribute('aria-label', 'Adicionar à biblioteca: ' + movie.title);
-    card.append(add);
   }
   return card;
 }
@@ -522,9 +556,14 @@ function showDetails(movie, episode = false) {
     });
     mainActions.append(link);
   }
-  if (movie.importedOnly) mainActions.append(command('+ Adicionar à biblioteca', 'accent', 'add-to-library', movie.id));
-  if (movie.hasDownloadOptions) mainActions.append(button('Opções de download', 'secondary',
-    event => showSourceDownloads(movie, event.currentTarget)));
+  if (movie.hasDownloadOptions) {
+    const download = button('Opções de download', movie.canPlay ? 'secondary' : 'primary',
+      event => showSourceDownloads(movie, event.currentTarget));
+    download.dataset.icon = 'download';
+    mainActions.querySelector('.playback-availability')?.after(download);
+    if (!download.parentElement) mainActions.append(download);
+  }
+  if (movie.importedOnly) mainActions.append(command('Adicionar à biblioteca', 'secondary', 'add-to-library', movie.id));
   introduction.append(mainActions);
   const downloads = isSameMovie && panel.querySelector('.source-downloads');
   if (downloads) introduction.append(downloads);
@@ -544,7 +583,10 @@ function showDetails(movie, episode = false) {
   synopsis.append(node('h3', '', 'Sinopse'));
   const summary = node('p', '', movie.description || 'Buscando sinopse…');
   synopsis.append(summary);
-  const tools = node('div', 'actions detail-tools');
+  const management = node('details', 'detail-tools');
+  management.append(node('summary', '', 'Gerenciar título'));
+  const tools = node('div', 'actions detail-tool-actions');
+  management.append(tools);
   if(window.openWatchStatus)tools.append(button('Acompanhamento','secondary',()=>openWatchStatus(movie)));
   tools.append(button('Corrigir identificação / coleções', 'secondary', () => openIdentification(movie)));
   tools.append(command(movie.favorite ? 'Remover favorito' : 'Favoritar', 'secondary', 'favorite', movie.id),
@@ -563,18 +605,30 @@ function showDetails(movie, episode = false) {
   const credits = node('section', 'tmdb-credits');
   if (movie.tmdbConfigured === false) renderTmdbStatus(credits, movie, 'disconnected');
   story.append(synopsis, trailer);
-  information.append(story, credits, tools);
+  information.append(story, credits, management);
   if (movie.mediaType === 'series') {
-    const episodes = node('section', 'source-group');
+    const episodes = node('section', 'detail-seasons');
     episodes.append(node('h3', '', 'Temporadas e episódios'));
-    information.append(episodes);
-    transferAction('series-episodes', movie.id).then(items => {
+    const seasons = node('div', 'detail-season-grid');
+    episodes.append(seasons);
+    synopsis.after(episodes);
+    transferAction('series-hub', movie.id).then(data => {
       if (!episodes.isConnected) return;
-      for (const [season, entries] of Map.groupBy(items, item => item.season ?? 1)) {
-        episodes.append(node('h4', '', 'Temporada ' + season));
-        for (const entry of entries) episodes.append(button(
-          (entry.episode != null ? 'Episódio ' + entry.episode : entry.title) + (entry.watched ? ' · Assistido' : ''),
-          'secondary', () => { $('#details').close(); showDetails(entry,true); }));
+      for (const season of data.seasons) {
+        const title = season.number == null ? 'Outros títulos' : 'Temporada ' + season.number;
+        const count = season.episodes.length;
+        const local = season.episodes.filter(entry => entry.hasLocalFile).length;
+        const sources = season.sources.length;
+        const control = button('', 'secondary detail-season-link', () => {
+          dialog.close();
+          openSeriesHub(movie, season.number);
+        });
+        control.append(node('strong', '', title), node('small', '', [
+          count ? count + (count === 1 ? ' episódio' : ' episódios') : '',
+          local ? local + ' no PC' : '',
+          sources ? sources + (sources === 1 ? ' fonte' : ' fontes') : ''
+        ].filter(Boolean).join(' · ') || 'Ver itens'));
+        seasons.append(control);
       }
     }).catch(error => episodes.append(node('p', '', error.message)));
   }
@@ -797,15 +851,29 @@ function renderUpdate(data) {
   const info = data.update || { stage: 'idle' };
   const active = ['check', 'download', 'verify'].includes(info.stage);
   const button = $('#update');
-  button.hidden = !data.canUpdate || (active && data.updateRequested);
-  const updateText=info.stage==='ready'?'Instalar e reiniciar':'Atualizar Cinevo',label=button.querySelector('.sidebar-label');if(label){if(label.textContent!==updateText)label.textContent=updateText;button.dataset.sidebarLabel=updateText;button.setAttribute('aria-label',updateText);}else button.textContent=updateText;
-  $('#update-transfer').hidden = !active;
+  const transfer = $('#update-transfer');
+  const progress = $('#update-progress');
+  const updateText = info.stage === 'ready' ? 'Instalar e reiniciar' : info.stage === 'error' ? 'Tentar atualizar' : 'Atualizar Cinevo';
+  const label = button.querySelector('.sidebar-label') || button;
+  if (label.textContent !== updateText) label.textContent = updateText;
+  button.dataset.sidebarLabel = updateText;
+  button.setAttribute('aria-label', updateText);
+  button.hidden = !data.canUpdate;
+  button.disabled = active && !!data.updateRequested;
+  transfer.hidden = !data.canUpdate || info.stage === 'idle';
+  transfer.dataset.stage = info.stage;
+  $('#update-versions').textContent = [data.version, info.version].filter(Boolean).join(' → ');
+  const stage = {check:'Buscando versão',download:'Baixando atualização',verify:'Conferindo integridade',
+    ready:'Pronta para instalar',current:'Você está em dia',error:'Não foi possível atualizar'}[info.stage] || '';
+  const stageLabel = $('#update-stage');
+  if (stageLabel.textContent !== stage) stageLabel.textContent = stage;
+  progress.hidden = !active;
   const known = info.stage === 'download' && info.total > 0;
-  if (known) $('#update-progress').value = Math.min(100, info.received * 100 / info.total);
-  else $('#update-progress').removeAttribute('value');
-  $('#update-label').textContent = info.stage === 'check' ? 'Verificando atualização…' :
-    info.stage === 'verify' ? 'Verificando integridade…' :
-    info.stage === 'download' ? updateSize(info.received) + (known ? ' / ' + updateSize(info.total) : '') : '';
+  if (known) progress.value = Math.min(100, 100 * info.received / info.total);
+  else progress.removeAttribute('value');
+  $('#update-label').textContent = info.stage === 'download' ?
+    updateSize(info.received) + (known ? ' / ' + updateSize(info.total) : '') : '';
+  transfer.title = [stage, stageLabel.previousElementSibling.textContent, $('#update-label').textContent].filter(Boolean).join(' · ');
 }
 
 const importing = { root: '', next: '', count: 0, total: 0, syncNeeded: false, continuation: false, running: false, paused: false, seen: new Set() };
@@ -1042,7 +1110,7 @@ async function checkRevision(initial = false) {
 }
 async function poll(initial = false) {
   await checkRevision(initial);
-  setTimeout(poll, $('#update-transfer').hidden ? 1800 : 550);
+  setTimeout(poll, $('#update-progress').hidden ? 1800 : 550);
 }
 if (/^[0-9A-F]{64}$/.test(key || '')) {
   poll(true);

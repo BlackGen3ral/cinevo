@@ -32,7 +32,7 @@ public partial class MainWindow
                     () => Dispatcher.InvokeAsync<object>(() => new
                     {
                         revision = webRevision, status = Status.Text, scanning = scan != null,
-                        canUpdate = Updater.IsInstalled, update = updateProgress, updateRequested = installRequested
+                        canUpdate = Updater.IsInstalled, version = Updater.CurrentVersion, update = updateProgress, updateRequested = installRequested
                     }).Task,ReadSeasonPosterAsync,ReadBackdropAsync,ReadProfilePhotoAsync,WriteDesktopFramesAsync,DesktopPreviewAsync);
                 try { await server.StartAsync(lifetime.Token); }
                 catch { server.Stop(); throw; }
@@ -146,7 +146,8 @@ public partial class MainWindow
                 .ThenBy(item => item.Info.Series, StringComparer.CurrentCultureIgnoreCase)
                 .ThenBy(item => item.Info.Season ?? -1).ThenBy(item => item.Info.Episode ?? -1)
                 .ThenByDescending(item => item.Movie.Added).Select(item => item.Movie),
-            "favorites" => saved.Where(movie => movie.Favorite).OrderBy(movie => movie.Title, StringComparer.CurrentCultureIgnoreCase),
+            "favorites" => library.Movies.Where(movie => Viewers.Get(movie,profile,library.ActiveViewer).Favorite)
+                .OrderBy(movie => movie.Title, StringComparer.CurrentCultureIgnoreCase),
             "continue" => saved.Where(movie => !movie.Watched && movie.ResumeMilliseconds > 30000).OrderByDescending(movie => movie.Added),
             "library" when libraryImports => imports.OrderByDescending(movie => movie.Added),
             _ => saved.OrderByDescending(movie => movie.Added)

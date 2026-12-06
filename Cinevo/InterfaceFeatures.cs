@@ -11,7 +11,7 @@ public partial class MainWindow
    var profile=CheckViewer(command.Id??library.ActiveViewer);var current=(VisualStyle)VisualInfo(profile);library.VisualStyles.TryGetValue(profile,out var old);var next=current with{ImportCoverWidth=width};library.VisualStyles[profile]=next;try{library.Save();}catch{if(old==null)library.VisualStyles.Remove(profile);else library.VisualStyles[profile]=old;throw;}return Task.FromResult<object?>(next);
   }
   if(command.Name!="visual-save")throw new InvalidDataException("Preferência inválida.");
-  var value=JsonSerializer.Deserialize<VisualStyle>(command.Address??"{}",new JsonSerializerOptions(JsonSerializerDefaults.Web))??new();if(!value.Valid())throw new InvalidDataException("Confira tamanho das capas, brilho, volume e densidade.");
+  var value=JsonSerializer.Deserialize<VisualStyle>(command.Address??"{}",new JsonSerializerOptions(JsonSerializerDefaults.Web))??new();if(!value.Valid())throw new InvalidDataException("Confira as preferências de aparência e sons.");
   var id=library.ActiveViewer;library.VisualStyles.TryGetValue(id,out var previous);library.VisualStyles[id]=value;
   try{library.Save();}catch{if(previous==null)library.VisualStyles.Remove(id);else library.VisualStyles[id]=previous;throw;}
   return Task.FromResult<object?>(value);

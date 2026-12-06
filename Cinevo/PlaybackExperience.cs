@@ -11,7 +11,9 @@ internal sealed class EpisodeCountdown
 }
 internal static class HomeFeed
 {
-    internal static IEnumerable<Movie> Returning(IEnumerable<Movie> movies,string profile,string active)=>movies.Where(m=>!Viewers.Get(m,profile,active).Watched&&Viewers.Get(m,profile,active).Resume>1000).OrderByDescending(m=>m.Added).Take(12);
+    internal static IEnumerable<Movie> Returning(IEnumerable<Movie> movies,string profile,string active)=>movies.Select(m=>(Movie:m,Viewing:Viewers.Get(m,profile,active)))
+        .Where(entry=>!entry.Viewing.Watched&&entry.Viewing.Resume>1000)
+        .OrderByDescending(entry=>entry.Viewing.UpdatedAt??entry.Movie.Added).Take(12).Select(entry=>entry.Movie);
     internal static IEnumerable<Movie> Next(IEnumerable<Movie> movies,string profile,string active)=>movies.Where(m=>ImportedTitle.Describe(m).Type=="series").GroupBy(SeriesCenter.Key)
         .Where(g=>g.Any(m=>Viewers.Get(m,profile,active).Watched||Viewers.Get(m,profile,active).Resume>1000))
         .Select(g=>SeriesCenter.Continue(g,profile,active)).Where(m=>m!=null&&!Viewers.Get(m,profile,active).Watched).Select(m=>m!).Take(12);

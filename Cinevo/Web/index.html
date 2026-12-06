@@ -44,7 +44,12 @@
     <div class="sidebar-support">
       <div id="update-controls">
         <button id="update" class="button secondary" data-command="update" hidden>Atualizar Cinevo</button>
-        <div id="update-transfer" hidden><span id="update-label" role="status"></span><progress id="update-progress" aria-label="Progresso da atualização" max="100"></progress></div>
+        <div id="update-transfer" hidden>
+          <span id="update-versions"></span>
+          <span id="update-stage" role="status"></span>
+          <progress id="update-progress" aria-label="Progresso da atualização" max="100"></progress>
+          <span id="update-label"></span>
+        </div>
       </div>
       <button data-command="settings" data-icon="settings">Configurações</button>
       <button id="open-news">Novidades</button>
@@ -147,7 +152,7 @@
     </section>
     <p id="settings-status" role="status"></p>
   </dialog>
-  <dialog id="news-dialog" aria-labelledby="news-title"><div class="settings-heading"><div><h2 id="news-title">Novidades</h2><p>Histórico de atualizações do Cinevo.</p></div><button id="news-close" class="button secondary">Fechar</button></div><div class="settings-tabs" role="tablist" aria-label="Atualizações"><button id="news-current-tab" role="tab" aria-selected="true" aria-controls="news-current">Novidades desta versão</button><button id="news-history-tab" role="tab" aria-selected="false" aria-controls="news-archive">Histórico</button></div><section id="news-current" role="tabpanel" aria-labelledby="news-current-tab" class="settings-card"><h3>Cinevo 0.1.60 · Beta</h3><ul><li>Os botões de reprodução da Central de Séries ganharam fundo azul-violeta, texto claro e foco na mesma paleta.</li></ul></section><section id="news-archive" role="tabpanel" aria-labelledby="news-history-tab" hidden><div id="news-history"></div><p id="news-status" role="status"></p><button id="news-more" class="button secondary">Carregar histórico</button></section></dialog>
+  <dialog id="news-dialog" aria-labelledby="news-title"><div class="settings-heading"><div><h2 id="news-title">Novidades</h2><p>Histórico de atualizações do Cinevo.</p></div><button id="news-close" class="button secondary">Fechar</button></div><div class="settings-tabs" role="tablist" aria-label="Atualizações"><button id="news-current-tab" role="tab" aria-selected="true" aria-controls="news-current">Novidades desta versão</button><button id="news-history-tab" role="tab" aria-selected="false" aria-controls="news-archive">Histórico</button></div><section id="news-current" role="tabpanel" aria-labelledby="news-current-tab" class="settings-card"><h3>Cinevo 0.1.61 · Beta</h3><ul><li>Azul-violeta é a nova cor padrão dos botões principais. Em Configurações, Aparência e sons oferece seis cores com prévia imediata e preferência por perfil.</li><li>O atualizador mostra a versão de destino, os KB ou MB baixados e o estado da conferência do pacote.</li><li>Ao sair do vídeo, o Cinevo guarda o ponto para retomar, inclusive perto do final. Continue assistindo prioriza a reprodução mais recente.</li><li>A ficha organiza as ações principais, reúne as opções em Gerenciar título e abre a temporada escolhida na Central de Séries.</li><li>O clique direito na capa abre favoritos, biblioteca, status e edição. O botão fixo de adicionar saiu dos cartões de Filmes importados.</li></ul></section><section id="news-archive" role="tabpanel" aria-labelledby="news-history-tab" hidden><div id="news-history"></div><p id="news-status" role="status"></p><button id="news-more" class="button secondary">Carregar histórico</button></section></dialog>
   <dialog id="clear-dialog" aria-labelledby="clear-title">
     <h2 id="clear-title">Limpar biblioteca?</h2>
     <p>Todos os filmes saem da biblioteca e as pastas são desvinculadas. Os arquivos continuam no PC. Os títulos online voltam para <strong>Filmes importados</strong>.</p>

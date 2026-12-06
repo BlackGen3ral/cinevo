@@ -1,1 +1,5 @@
-- Os botões de reprodução da Central de Séries ganharam fundo azul-violeta, texto claro e foco na mesma paleta.
+- Azul-violeta é a nova cor padrão dos botões principais. Em Configurações, Aparência e sons oferece seis cores com prévia imediata e preferência por perfil.
+- O atualizador mostra a versão de destino, os KB ou MB baixados e o estado da conferência do pacote.
+- Ao sair do vídeo, o Cinevo guarda o ponto para retomar, inclusive perto do final. Continue assistindo prioriza a reprodução mais recente.
+- A ficha organiza as ações principais, reúne as opções em Gerenciar título e abre a temporada escolhida na Central de Séries.
+- O clique direito na capa abre favoritos, biblioteca, status e edição. O botão fixo de adicionar saiu dos cartões de Filmes importados.

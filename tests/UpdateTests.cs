@@ -23,9 +23,9 @@ public static class UpdateTests
         File.WriteAllBytes(Path.Combine(supersededCache, "Cinevo-Setup.exe.download"), bytes);
         var target = await Updater.DownloadAsync(http, new Version(1, 0, 0), cache, progress: progress);
         if (target == null || !File.ReadAllBytes(target).SequenceEqual(bytes)) throw new Exception("Atualização válida não foi preparada");
-        if (progress.Values.Count < 2 || progress.Values[0] != new Updater.UpdateProgress("download", 0, bytes.Length) ||
-            progress.Values[^1] != new Updater.UpdateProgress("verify", bytes.Length, bytes.Length))
-            throw new Exception("O progresso deve informar os bytes reais antes da verificação.");
+        if (progress.Values.Count < 2 || progress.Values[0] != new Updater.UpdateProgress("download", 0, bytes.Length, "1.0.1") ||
+            progress.Values[^1] != new Updater.UpdateProgress("verify", bytes.Length, bytes.Length, "1.0.1"))
+            throw new Exception("O progresso deve informar a versão e os bytes reais antes da verificação.");
         if (File.Exists(Path.Combine(installedCache, "Cinevo-Setup.exe")) || Directory.Exists(supersededCache) ||
             !File.Exists(Path.Combine(installedCache, "preservar.txt")))
             throw new Exception("A limpeza deve remover apenas os instaladores fora de uso.");

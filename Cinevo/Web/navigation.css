@@ -37,6 +37,21 @@
 .sidebar-collapsed .sidebar nav{gap:7px}.sidebar-collapsed .sidebar-support{gap:5px;padding-top:12px}
 .sidebar-collapsed .sidebar #version{display:block;text-align:center;margin:4px 0 0;padding:0;font-size:0}
 .sidebar-collapsed #update-controls{width:100%}.sidebar-collapsed #update-transfer{width:40px;margin:9px auto 0}.sidebar-collapsed #update-label{display:none}.sidebar-collapsed #update-progress{position:static;display:block;width:40px}
+#update-controls{display:grid;gap:5px}
+#update-controls #update{width:100%;border-color:var(--button-edge);background:linear-gradient(125deg,var(--button-a),var(--button-b));color:#f8faff}
+#update-controls #update:disabled{opacity:.66}
+#update-controls #update-transfer{box-sizing:border-box;width:100%;max-width:none;padding:7px 8px;border:1px solid #d0d8ff22;border-radius:9px;background:#090d1677;gap:4px}
+#update-versions,#update-label{font-variant-numeric:tabular-nums;font-size:11px}
+#update-versions:empty,#update-label:empty{display:none}
+#update-stage{font-size:11px;color:#e1e6f6}
+#update-transfer[data-stage=ready] #update-stage,#update-transfer[data-stage=current] #update-stage{color:#ace4cd}
+#update-transfer[data-stage=error] #update-stage{color:#ffc0c6}
+#update-progress{width:100%;accent-color:var(--button-edge)}
+#update-progress::-webkit-progress-value{background:var(--button-edge)}
+.sidebar-collapsed #update-transfer{width:100%;margin:0;padding:5px}
+.sidebar-collapsed #update-versions,.sidebar-collapsed #update-stage{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.sidebar-collapsed #update-progress{width:100%}
+.sidebar-collapsed #update-transfer:has(#update-progress[hidden]){display:none}
 .nav-tooltip{position:fixed;z-index:10000;padding:10px 14px;max-width:min(230px,65vw);border:1px solid #d7c1ef45;border-radius:12px;background:#1d192bf5;box-shadow:0 12px 36px #0007;color:#f2eafc;font:500 12px/1.5 'Segoe UI',sans-serif;pointer-events:none}
 .nav-tooltip[hidden]{display:none}
 @media(min-width:901px){.sidebar{overflow-x:hidden;overflow-y:auto;scrollbar-width:none}.sidebar::-webkit-scrollbar{display:none}.sidebar .sidebar-support{flex-shrink:0}.sidebar-collapsed .sidebar nav button[aria-current]::after{left:1px;top:14px;bottom:14px}}

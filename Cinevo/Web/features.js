@@ -13,7 +13,7 @@ async function openMediaCenter(){const view=smartDialog('Seu PC, sua central de 
  async function load(command='media-read'){try{const data=await transferAction(command);view.body.replaceChildren();const stats=node('div','media-stats');stats.append(node('strong','',data.ready+' vídeos prontos'),node('span','',data.tv?'Central TV ativa':'Ative a central em Conta e TV'));view.body.append(stats,node('p','',data.status),node('p','meta','Os downloads ficam no PC. Vídeos concluídos no qBittorrent são adicionados automaticamente à biblioteca, inclusive episódios concluídos de um pacote. A TV reproduz pela rede local com o computador ligado.'));
  view.body.append(button(data.automatic?'Desativar inclusão automática':'Ativar inclusão automática','secondary',()=>load('media-auto')));
  view.body.append(button('Atualizar vídeos baixados','primary',()=>load('media-scan')),button('Escolher pasta dos downloads','secondary',()=>load('media-folder')),button('Conectar à TV','secondary',()=>{view.dialog.close();openAccountTv();}));view.body.append(node('p','meta',data.folder?'Pasta padrão: '+data.folder:'Os torrents usam a pasta padrão do qBittorrent até você escolher outra.'));}catch(error){view.status.textContent=error.message;}}await load();}
-async function openSeriesHub(movie) {
+async function openSeriesHub(movie, seasonNumber = undefined) {
   const view = smartDialog(movie.seriesTitle || movie.title);
   view.dialog.classList.add('series-hub');
   view.dialog.setAttribute('aria-label', movie.seriesTitle || movie.title);
@@ -200,7 +200,7 @@ async function openSeriesHub(movie) {
       }
       tabs.append(tab);
     }
-    const preferred = movie.episode == null && movie.season != null ? movie.season
+    const preferred = seasonNumber !== undefined ? seasonNumber : movie.episode == null && movie.season != null ? movie.season
       : data.next ? data.next.season ?? 1 : movie.season;
     const initial = data.seasons.findIndex(season => season.number === preferred);
     if (data.seasons.length) select(data.seasons[Math.max(0, initial)], tabs.children[Math.max(0, initial)]);
