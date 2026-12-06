@@ -17,6 +17,8 @@ public sealed class Movie : INotifyPropertyChanged
     public string SeasonPoster { get; set; } = "";
     public string Path { get; set; } = "";
     public string Title { get; set; } = "";
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? OriginalTitle { get; set; }
     public string Year { get; set; } = "";
     public string Genre { get; set; } = "";
     public string Resolution { get; set; } = "";

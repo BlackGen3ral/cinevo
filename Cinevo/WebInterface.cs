@@ -189,8 +189,7 @@ public partial class MainWindow
         };
     }
 
-    private static string SourceSite(Movie movie) => Uri.TryCreate(movie.ImportedFrom.Length > 0 ? movie.ImportedFrom : movie.SourceUrl, UriKind.Absolute, out var uri)
-        ? uri.IdnHost.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? uri.IdnHost[4..] : uri.IdnHost : "Origem desconhecida";
+    private static string SourceSite(Movie movie) => LibrarySearch.SiteName(movie.ImportedFrom.Length > 0 ? movie.ImportedFrom : movie.SourceUrl);
 
     private string WebId(Movie movie){WebMovie(movie);return webIds[movie];}
     private object WebMovie(Movie movie)=>WebMovieFor(movie,library.ActiveViewer);

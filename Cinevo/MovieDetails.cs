@@ -62,7 +62,15 @@ public partial class MainWindow
                 {
                     var cast=details.Cast.Select(p=>p.Name).Distinct().ToList();var castChanged=!movie.CastNames.SequenceEqual(cast);movie.CastNames=cast;
                     if(BackdropArtwork.Valid(details.Backdrop))movie.BackdropKey=details.Backdrop;
-                    if (castChanged||movie.UserScore != details.Score || movie.Genre.Length == 0 || movie.DurationMilliseconds == 0) { movie.UserScore=details.Score; if(movie.Genre.Length==0)movie.Genre=string.Join(" · ",details.Genres); if(movie.DurationMilliseconds==0)movie.DurationMilliseconds=details.Minutes*60000L; library.Save(); }
+                    var nameChanged = details.OriginalTitle.Length > 0 && movie.OriginalTitle != details.OriginalTitle;
+                    if (nameChanged) movie.OriginalTitle = details.OriginalTitle;
+                    if (nameChanged || castChanged || movie.UserScore != details.Score || movie.Genre.Length == 0 || movie.DurationMilliseconds == 0)
+                    {
+                        movie.UserScore = details.Score;
+                        if (movie.Genre.Length == 0) movie.Genre = string.Join(" · ", details.Genres);
+                        if (movie.DurationMilliseconds == 0) movie.DurationMilliseconds = details.Minutes * 60000L;
+                        library.Save();
+                    }
                     var useTmdbSynopsis = movie.CustomSynopsis.Length == 0 && details.Overview.Length > 0;
                     return new { synopsis = useTmdbSynopsis ? details.Overview : synopsis,
                         trailerId = trailer ?? details.TrailerId,

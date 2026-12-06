@@ -10,7 +10,18 @@ internal static class InterfaceTests
   var old=new Movie{Title="Duna",Year="1984"};var recent=new Movie{Title="Duna",Year="2021",TorrentHashes=[new string('a',40)]};var index=new TransferArtworkIndex([old,recent]);
   if(index.Find(new string('a',40),"Nome alternativo")!=recent||index.Find("","Duna.2021.1080p.WEB-DL")!=recent||index.Find("","Duna.1984.720p")!=old||index.Find("","Duna.2000.1080p")!=null||index.Find("","Outro.2021")!=null)throw new Exception("Capas devem respeitar hash, título e ano sem associar outro filme");
   var film=new Movie{Title="Aurora",Year="2024"};var e1=new Movie{Title="Aurora S01E01",SeriesTitle="Aurora",Season=1,Episode=1};var e2=new Movie{Title="Aurora S01E02",SeriesTitle="Aurora",Season=1,Episode=2};Movie[] all=[film,e1,e2];
-  if(LibrarySearch.Films(all,"Aurora").Single()!=film||LibrarySearch.Series(all,"Aurora").Count()!=1||LibrarySearch.Episodes(all,"Aurora").Count()!=2)throw new Exception("Busca precisa separar filmes, séries agrupadas e episódios");
+  var aurora=LibrarySearch.Find(all.Select(LibrarySearch.Entry.Capture).ToArray(),"aurora",false,"","",[],CancellationToken.None);
+  if(aurora.Films.Single()!=film||aurora.Series.Length!=1||aurora.Episodes.Length!=2)throw new Exception("Busca precisa separar filmes, séries agrupadas e episódios");
+  var translated=new Movie{Title="Homem de Ferro",Year="2008",SourceUrl="https://www.catalogo.example.org/titulo",PortalId="a"};
+  var stored=new Movie{Title="A Outra Série",OriginalTitle="Iron Man",MediaType="series",SourceUrl="https://www.catalogo.example.org/serie",PortalId="b"};
+  var differentSite=new Movie{Title="Iron Man",Year="2008",SourceUrl="https://outro.example.org/titulo",PortalId="c"};
+  var local=new Movie{Title="Iron Man",Year="2008"};
+  var search=new[]{translated,stored,differentSite,local}.Select(LibrarySearch.Entry.Capture).ToArray();
+  var alias=new TmdbClient.SearchAlias("Homem de Ferro","2008","movie");
+  var scoped=LibrarySearch.Find(search,"iron man",true,"catalogo.example.org","movie",[alias],CancellationToken.None);
+  if(scoped.Films.Single()!=translated||scoped.Series.Length!=0||scoped.Sites.Length!=2)throw new Exception("Busca importada deve usar o título alternativo e respeitar site e categoria.");
+  var everyone=LibrarySearch.Find(search,"iron man",true,"","",[],CancellationToken.None);
+  if(everyone.Films.Single()!=differentSite||everyone.Series.Single()!=stored)throw new Exception("Todos os sites deve incluir apenas importados e manter os tipos explícitos.");
   var activity=new PlayerActivity();activity.Touch(100);if(activity.Hide(3099,true,false)||!activity.Hide(3100,true,false)||activity.Hide(10000,false,false)||activity.Hide(10000,true,true))throw new Exception("Controles devem permanecer acessíveis em pausa e durante interação");activity.Touch(10000);if(activity.Hide(10001,true,false))throw new Exception("Entrada deve revelar os controles imediatamente");
   Console.WriteLine("PASS: limites visuais, capa por hash/título/ano, categorias da busca e inatividade do player.");
  }

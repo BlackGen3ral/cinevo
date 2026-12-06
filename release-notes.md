@@ -1,2 +1,2 @@
-- A importação mostra páginas e títulos processados, com os totais quando publicados pela origem.
-- O Cinevo guarda a página da importação e tenta retomá-la automaticamente após falhas temporárias, inclusive ao reabrir o app. Pausas manuais são respeitadas.
+- A busca em Filmes importados respeita o site e a categoria selecionados, e mantém os filtros visíveis nos resultados.
+- A busca reconhece títulos originais salvos e pode consultar o TMDB configurado para encontrar o nome em português de títulos já importados.

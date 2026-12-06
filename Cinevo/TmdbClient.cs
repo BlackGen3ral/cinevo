@@ -71,6 +71,28 @@ internal sealed class TmdbClient : IDisposable
     public async Task<Person[]> PeopleAsync(string query,CancellationToken token){using var json=await GetAsync("search/person?language=pt-BR&include_adult=false&query="+Uri.EscapeDataString(query),token);return Items(json.RootElement,"results").Where(p=>Number(p,"id")>0).Take(20).Select(p=>new Person(Number(p,"id"),Text(p,"name"),string.Join(" · ",Items(p,"known_for").Select(c=>Text(c,"title").Length>0?Text(c,"title"):Text(c,"name"))))).ToArray();}
     public async Task<Credit[]> PersonCreditsAsync(int id,CancellationToken token){using var json=await GetAsync("person/"+id+"/combined_credits?language=pt-BR",token);return Items(json.RootElement,"cast").Where(c=>Text(c,"media_type") is "movie" or "tv").Select(c=>{var movie=Text(c,"media_type")=="movie";var date=Text(c,movie?"release_date":"first_air_date");return new Credit((movie?"movie/":"tv/")+Number(c,"id"),Text(c,movie?"title":"name"),date.Length>=4?date[..4]:"");}).ToArray();}
 
+    internal sealed record SearchAlias(string Title, string Year, string MediaType);
+
+    internal async Task<SearchAlias[]> SearchAliasesAsync(string query, CancellationToken token)
+    {
+        using var json = await GetAsync("search/multi?language=pt-BR&include_adult=false&query=" + Uri.EscapeDataString(query), token);
+        var aliases = new List<SearchAlias>();
+        var expected = CoverService.Normalize(query);
+        foreach (var item in Items(json.RootElement, "results"))
+        {
+            var kind = Text(item, "media_type");
+            if (kind is not ("movie" or "tv")) continue;
+            var field = kind == "movie" ? "title" : "name";
+            var name = Text(item, field);
+            var original = CoverService.Normalize(Text(item, "original_" + field));
+            if (name.Length == 0 || CoverService.Normalize(name) == original ||
+                !LibrarySearch.TitleStartsWith(original, expected)) continue;
+            var date = Text(item, kind == "movie" ? "release_date" : "first_air_date");
+            aliases.Add(new(name, date.Length >= 4 ? date[..4] : "", kind == "movie" ? "movie" : "series"));
+        }
+        return aliases.Distinct().Take(15).ToArray();
+    }
+
     public async Task<TmdbDetails?> LookupAsync(string title, string year, CancellationToken token, bool includeVideos = true, bool? seriesOnly = null)
     {
         var season = Season.Match(title);

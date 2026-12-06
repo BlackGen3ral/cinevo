@@ -1,4 +1,5 @@
 using System.IO;
+using System.Net.Http;
 using System.Text.Json;
 namespace Cinevo;
 public partial class MainWindow
@@ -16,19 +17,74 @@ public partial class MainWindow
   try{library.Save();}catch{if(previous==null)library.VisualStyles.Remove(id);else library.VisualStyles[id]=previous;throw;}
   return Task.FromResult<object?>(value);
  }
- private async Task<object> OrganizedSearch(string query){query=query.Trim();if(query.Length is <1 or >200)throw new InvalidDataException("Digite até 200 caracteres.");
-  // Snapshot search fields on the dispatcher; classify large catalogs away from it.
-  var source=library.Movies.ToArray();var movies=source.Select(m=>new Movie{Title=m.Title,SeriesTitle=m.SeriesTitle,Year=m.Year,Genre=m.Genre,Season=m.Season,Episode=m.Episode,CastNames=[..m.CastNames]}).ToArray();
-  var found=await Task.Run(()=>{
-   var indices=movies.Select((m,i)=>(m,i)).ToDictionary(x=>x.m,x=>x.i);
-   return(films:LibrarySearch.Films(movies,query).Take(60).Select(m=>indices[m]).ToArray(),series:LibrarySearch.Series(movies,query).Take(60).Select(m=>indices[m]).ToArray(),episodes:LibrarySearch.Episodes(movies,query).Take(60).Select(m=>indices[m]).ToArray(),people:movies.SelectMany(m=>m.CastNames).Where(n=>n.Contains(query,StringComparison.CurrentCultureIgnoreCase)).Distinct(StringComparer.CurrentCultureIgnoreCase).Take(20).ToArray());
-  },lifetime.Token);
-  object[] Map(int[] ids)=>ids.Select(i=>source[i]).Where(library.Movies.Contains).Select(WebMovie).ToArray();
-  return new{query,films=Map(found.films),series=Map(found.series),episodes=Map(found.episodes),found.people};
+ private CancellationTokenSource? organizedSearch;
+ private readonly Dictionary<string, (DateTime Expires, TmdbClient.SearchAlias[] Aliases)> searchAliases = new(StringComparer.Ordinal);
+
+ private async Task<object> OrganizedSearch(string query, WebAction command)
+ {
+    var normalized = CoverService.Normalize(query);
+    if (normalized.Length == 0 || query.Length > 200) throw new InvalidDataException("Digite até 200 caracteres.");
+    organizedSearch?.Cancel();
+    using var search = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+    organizedSearch = search;
+    try
+    {
+        var token = search.Token;
+        var imports = command.Section == "imports";
+        var site = imports ? command.Site ?? "" : "";
+        var type = imports && command.MediaType is "movie" or "series" ? command.MediaType : "";
+        var revision = webRevision;
+        var source = library.Movies.Select(LibrarySearch.Entry.Capture).ToArray();
+        Task<LibrarySearch.Result> Find(TmdbClient.SearchAlias[] aliases) =>
+            Task.Run(() => LibrarySearch.Find(source, normalized, imports, site, type, aliases, token), token);
+        var found = await Find([]);
+        var translated = false;
+        if (!found.HasTitles && normalized.Length >= 4)
+        {
+            var aliases = await ResolveSearchAliasesAsync(query, normalized, token);
+            if (aliases.Length > 0)
+            {
+                found = await Find(aliases);
+                translated = found.HasTitles;
+            }
+        }
+        token.ThrowIfCancellationRequested();
+        var current = revision == webRevision ? null : library.Movies.ToHashSet();
+        object[] Map(Movie[] movies) => movies.Where(movie => current == null || current.Contains(movie)).Select(WebMovie).ToArray();
+        return new { query, films = Map(found.Films), series = Map(found.Series), episodes = Map(found.Episodes), found.People, found.Sites, translated };
+    }
+    finally
+    {
+        if (ReferenceEquals(organizedSearch, search)) organizedSearch = null;
+    }
+ }
+
+ private async Task<TmdbClient.SearchAlias[]> ResolveSearchAliasesAsync(string query, string normalized, CancellationToken token)
+ {
+    if (searchAliases.TryGetValue(normalized, out var cached) && cached.Expires > DateTime.UtcNow) return cached.Aliases;
+    try
+    {
+        var credential = TmdbClient.ReadCredential();
+        if (credential.Length == 0) return [];
+        await Task.Delay(280, token);
+        using var client = new TmdbClient(credential);
+        var aliases = await client.SearchAliasesAsync(query, token);
+        if (searchAliases.Count >= 80) searchAliases.Clear();
+        searchAliases[normalized] = (DateTime.UtcNow.AddMinutes(20), aliases);
+        return aliases;
+    }
+    catch (Exception ex) when (!token.IsCancellationRequested &&
+        ex is HttpRequestException or IOException or InvalidDataException or JsonException or UnauthorizedAccessException or
+            System.ComponentModel.Win32Exception or OperationCanceledException)
+    {
+        if (searchAliases.Count >= 80) searchAliases.Clear();
+        searchAliases[normalized] = (DateTime.UtcNow.AddSeconds(30), []);
+        return [];
+    }
  }
  private async Task<object?> SearchActionAsync(WebAction command){
   var query=command.Address?.Trim()??"";
-  if(command.Name=="search-organized")return await OrganizedSearch(query);
+  if(command.Name=="search-organized")return await OrganizedSearch(query, command);
   if(command.Name=="search-person-local")return library.Movies.Where(m=>m.CastNames.Contains(query,StringComparer.CurrentCultureIgnoreCase)).Take(80).Select(WebMovie).ToArray();
   var credential=TmdbClient.ReadCredential();if(credential.Length==0)return new{configured=false};
   using var client=new TmdbClient(credential);

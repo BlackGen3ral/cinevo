@@ -56,26 +56,58 @@ function applyImportCoverWidth(value){value=Math.max(124,Math.min(280,Number(val
 window.getImportCoverWidth=()=>visualStyle.importCoverWidth||({small:138,medium:178,large:224}[visualStyle.covers]||178);
 window.saveImportCoverWidth=value=>{visualStyle.importCoverWidth=Number(value);applyImportCoverWidth(value);clearTimeout(importSizeTimer);const generation=++importSaveGeneration,viewer=window.cinevoViewerId;importSizeTimer=setTimeout(async()=>{try{const next=await transferAction('visual-import-covers',viewer,String(value));if(generation===importSaveGeneration&&viewer===window.cinevoViewerId)visualStyle=next;}catch(error){$('#status').textContent=error.message;}},450);};
 let searchGeneration=0;
+let searchFetch;
 const searchResults=node('section','organized-search');searchResults.id='search-results';searchResults.hidden=true;searchResults.setAttribute('aria-label','Resultados por categoria');$('#main').append(searchResults);
-window.hideOrganizedSearch=()=>{searchGeneration++;searchResults.hidden=true;$('#collection').hidden=state.section==='downloads';};
+const searchFilters = node('div');
+const searchContent = node('div', 'search-content');
+searchResults.append(searchFilters, searchContent);
+window.hideOrganizedSearch = () => {
+  searchGeneration++;
+  if (searchFetch) {
+    searchFetch.abort();
+    searchFetch = null;
+    state.busy = false;
+  }
+  if (searchFilters.firstElementChild) {
+    if (headingKey === 'imports') $('#page-head').append(searchFilters.firstElementChild);
+    else searchFilters.replaceChildren();
+  }
+  searchResults.hidden = true;
+  $('#collection').hidden = state.section === 'downloads';
+};
 window.organizedSearch=async query=>{
-  const generation=++searchGeneration;state.busy=true;fetchCatalog?.abort();
+  const generation=++searchGeneration;state.busy=true;fetchCatalog?.abort();searchFetch?.abort();
+  const search = searchFetch = new AbortController();
+  const { section, site, type } = state;
+  const imports = section === 'imports';
   $('#hero').hidden=true;$('#profile-home').hidden=true;$('#collection').hidden=true;searchResults.hidden=false;
-  searchResults.replaceChildren(node('p','meta','Buscando na coleção…'));$('#main').setAttribute('aria-busy','true');
+  if (imports && !searchFilters.firstElementChild)
+    searchFilters.append($('#import-site')?.closest('.import-filters') || importFilters());
+  searchFilters.hidden = !imports;
+  searchContent.replaceChildren(node('p','meta','Buscando na coleção…'));$('#main').setAttribute('aria-busy','true');
   try{
-    const data=await transferAction('search-organized',null,query);if(generation!==searchGeneration)return;
+    const data = await (await request('/api/action', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: search.signal,
+      body: JSON.stringify({ name: 'search-organized', address: query, section, site, mediaType: type })
+    })).json();
+    if(generation!==searchGeneration)return;
+    if (imports) updateImportFilters(data.sites);
     state.movies=[...data.films,...data.series,...data.episodes];
-    searchResults.replaceChildren(node('h1','','Resultados para “'+query+'”'),node('p','meta','Em toda a coleção · até 60 títulos por categoria'));
-    const category=(title,movies)=>{const section=node('section','search-category'),grid=node('div','grid');section.append(node('h2','',title+' · '+movies.length));if(movies.length)grid.append(...movies.map(movieCard));else grid.append(node('p','meta','Nenhum título encontrado.'));section.append(grid);searchResults.append(section);return section;};
-    category('Filmes',data.films);category('Séries',data.series);category('Episódios',data.episodes);
-    const people=node('section','search-category');people.append(node('h2','','Pessoas do elenco'));const list=node('div','people-results');people.append(list);searchResults.append(people);
+    const scope = imports ? site || 'Todos os sites importados' : 'Em toda a coleção';
+    const notes = [scope, data.translated ? 'Correspondência pelo título original' : '', 'Até 60 títulos por categoria'];
+    searchContent.replaceChildren(node('h1','','Resultados para “'+query+'”'),node('p','meta',notes.filter(Boolean).join(' · ')));
+    const category=(title,movies)=>{const section=node('section','search-category'),grid=node('div','grid');section.append(node('h2','',title+' · '+movies.length));if(movies.length)grid.append(...movies.map(movieCard));else grid.append(node('p','meta','Nenhum título encontrado.'));section.append(grid);searchContent.append(section);return section;};
+    if (!imports || type !== 'series') category('Filmes',data.films);
+    if (!imports || type !== 'movie') { category('Séries',data.series); category('Episódios',data.episodes); }
+    const people=node('section','search-category');people.append(node('h2','','Pessoas do elenco'));const list=node('div','people-results');people.append(list);searchContent.append(people);
     const showPerson=async(person)=>{const view=smartDialog('Na coleção com '+person.name);try{const movies=await transferAction(person.id?'search-person-library':'search-person-local',person.id?String(person.id):null,person.name);if(!Array.isArray(movies)||!movies.length)view.status.textContent='Nenhum título identificado com esta pessoa na sua coleção.';else{const grid=node('div','grid');grid.append(...movies.map(movie=>{const card=movieCard(movie);card.querySelector('button').onclick=()=>{view.dialog.close();showDetails(movie);};return card;}));view.body.append(grid);}}catch(error){view.status.textContent=error.message;}};
     const addPerson=person=>{const control=button('','secondary',()=>showPerson(person));control.append(node('strong','',person.name),node('small','',person.knownFor||'Identificado na coleção'));list.append(control);};
     for(const name of data.people)addPerson({name});
     const peopleStatus=node('p','meta',data.people.length?'Elenco identificado nas fichas da coleção.':'Nenhuma pessoa identificada nas fichas da coleção.');people.append(peopleStatus);
     const online=button('Pesquisar pessoas no TMDB','secondary',async()=>{online.disabled=true;try{const result=await transferAction('search-people',null,query);if(generation!==searchGeneration)return;if(!result.configured){peopleStatus.textContent='Conecte o TMDB nas configurações para pesquisar pessoas.';return;}list.replaceChildren();for(const person of result.people)addPerson(person);peopleStatus.textContent=result.people.length?'TMDB · selecione para ver títulos identificados na sua coleção.':'Nenhuma pessoa encontrada no TMDB.';}catch(error){peopleStatus.textContent=error.message;}finally{online.disabled=false;}});if(query.length>=2)people.append(online);
     $('#status').textContent='Busca organizada em filmes, séries, episódios e elenco.';
-  }catch(error){if(generation===searchGeneration)searchResults.replaceChildren(node('p','meta',error.message));}
-  finally{if(generation===searchGeneration){state.busy=false;$('#main').setAttribute('aria-busy','false');}}
+  }catch(error){if(generation===searchGeneration)searchContent.replaceChildren(node('p','meta',error.message));}
+  finally{if(generation===searchGeneration){searchFetch=null;state.busy=false;$('#main').setAttribute('aria-busy','false');}}
+  return generation === searchGeneration && !search.signal.aborted;
 };
 
