@@ -108,23 +108,45 @@ internal sealed class TmdbClient : IDisposable
 
     private async Task<TmdbDetails?> SearchTitleAsync(string query, string title, string year, Match season, CancellationToken token, bool includeVideos, bool? seriesOnly)
     {
+        var route = await SearchTitleRouteAsync(query, title, year, season.Success, seriesOnly, token);
+        if (route == null) return null;
+        var seasonRoute = season.Success && int.TryParse(season.Groups["number"].Value, out var number) && number > 0
+            ? $"{route}/season/{number}" : null;
+        return await FetchDetailsAsync(route, seasonRoute, token, includeVideos);
+    }
+
+    private async Task<string?> SearchTitleRouteAsync(string query, string title, string year, bool season,
+        bool? seriesOnly, CancellationToken token, bool rejectTies = false)
+    {
         using var search = await GetAsync("search/multi?language=pt-BR&include_adult=false&query=" + Uri.EscapeDataString(query), token);
         var candidates = Items(search.RootElement, "results")
             .Select(item => (Item: item, Kind: Text(item, "media_type")))
-            .Where(row => row.Kind is "movie" or "tv" && (!season.Success || row.Kind == "tv"))
+            .Where(row => row.Kind is "movie" or "tv" && (!season || row.Kind == "tv"))
             .Where(row => seriesOnly == null || (row.Kind == "tv") == seriesOnly.Value)
-            .Select(row => (row.Item, row.Kind, Score: MatchScore(row.Item, row.Kind, title, year, season.Success)))
+            .Select(row => (row.Item, row.Kind, Score: MatchScore(row.Item, row.Kind, title, year, season)))
             .Where(row => row.Score > 0 && Number(row.Item, "id") > 0)
             .OrderByDescending(row => row.Score).ThenByDescending(row => Number(row.Item, "vote_count")).ToArray();
-        if (candidates.Length == 0 || candidates.Length > 1 && candidates[0].Score == candidates[1].Score && year.Length == 0)
+        if (candidates.Length == 0 || candidates.Length > 1 && candidates[0].Score == candidates[1].Score && (rejectTies || year.Length == 0))
             return null;
 
         var (_, kind, _) = candidates[0];
         var id = Number(candidates[0].Item, "id");
-        var route = $"{kind}/{id}";
-        var seasonRoute = season.Success && int.TryParse(season.Groups["number"].Value, out var number) && number > 0
-            ? $"{route}/season/{number}" : null;
-        return await FetchDetailsAsync(route, seasonRoute, token, includeVideos);
+        return $"{kind}/{id}";
+    }
+
+    internal async Task<Dictionary<int, string>> EpisodeNamesAsync(string series, string year, int season,
+        string? tmdbLink, CancellationToken token)
+    {
+        var linked = RouteFromUrl(tmdbLink ?? "");
+        var route = linked?.StartsWith("tv/", StringComparison.Ordinal) == true
+            ? string.Join('/', linked.Split('/').Take(2))
+            : await SearchTitleRouteAsync(series, series, year, true, true, token, rejectTies: true);
+        if (route == null) return [];
+        using var details = await GetAsync($"{route}/season/{season}?language=pt-BR", token);
+        return Items(details.RootElement, "episodes")
+            .Select(item => (Number: Number(item, "episode_number"), Name: Text(item, "name").Trim()))
+            .Where(item => item.Number > 0 && item.Name.Length is > 0 and <= 240)
+            .GroupBy(item => item.Number).ToDictionary(group => group.Key, group => group.First().Name);
     }
 
     internal static string? RouteFromUrl(string value)

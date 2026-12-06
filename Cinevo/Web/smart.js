@@ -78,6 +78,29 @@ async function organizeTorrent(hash) {
   }catch(error){view.status.textContent=error.message;}
 }
 const smartTools=node('div','actions smart-toolbar');smartTools.append(button('Filtros e duplicados','secondary',openSmartFilters),button('Armazenamento','secondary',openStorage));$('.tools').prepend(smartTools);
+const recentLibrary = button('Adicionados recentemente', 'secondary', async () => {
+  recentLibrary.closest('details')?.removeAttribute('open');
+  const view = smartDialog('Adicionados recentemente', 'library');
+  view.dialog.classList.add('recent-library-dialog');
+  view.status.textContent = 'Carregando títulos…';
+  try {
+    const data = await (await request('/api/catalog?section=library&page=1&limit=12')).json();
+    if (!view.dialog.open) return;
+    view.status.textContent = '';
+    if (data.movies.length === 0) {
+      view.body.append(node('p', 'meta', 'Ainda não há títulos na biblioteca.'));
+      return;
+    }
+    const grid = node('div', 'grid');
+    grid.append(...data.movies.map(movie => movieCard(movie)));
+    view.body.append(grid);
+  } catch (error) {
+    if (view.dialog.open) view.status.textContent = error.message;
+  }
+});
+recentLibrary.id = 'library-recent';
+recentLibrary.dataset.icon = 'list';
+smartTools.append(recentLibrary);
 $('#torrent-form').before(button('Fila e velocidade','secondary',openDownloadLimits));
 
 smartField($('#torrent-form'),'Escolher arquivos antes de baixar',null,'checkbox').id='torrent-choose-before';

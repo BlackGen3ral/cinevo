@@ -22,6 +22,19 @@ internal sealed record ImportedTitle(string Type, string Series, int? Season, in
 
     private static int? Parse(Match match) => int.TryParse(match.Groups["n"].Value, out var number) ? number : null;
 
+    internal string EpisodeName(Movie movie)
+    {
+        if (Episode == null) return "";
+        var title = movie.Title.Replace('.', ' ').Replace('_', ' ');
+        var episode = Regex.Match(title,
+            @"\b(?:s\d{1,3}\s*e\d{1,4}|\d{1,3}x\d{1,4}|(?:epis[oó]dio|episode|ep)\s*\d{1,4})\b", RegexOptions.IgnoreCase);
+        var name = episode.Success ? title[(episode.Index + episode.Length)..] : movie.SeriesTitle.Length > 0 ? title : "";
+        name = Regex.Split(name, @"\b(?:(?:480|576|720|1080|1440|2160)[pi]|4k|web[ -]?(?:dl|rip)|blu[ -]?ray|x26[45]|dual\s+[áa]udio)\b",
+            RegexOptions.IgnoreCase)[0].Trim(' ', '-', ':', '–', '—', '(', ')', '[', ']');
+        var key = CoverService.Normalize(name);
+        return key == CoverService.Normalize(Series) || Regex.IsMatch(key, @"^(?:\d+|dub(?:lado)?|leg(?:endado)?)$") ? "" : name;
+    }
+
     public static Movie? NextEpisode(Movie current, IEnumerable<Movie> movies)
     {
         var episode = Describe(current);

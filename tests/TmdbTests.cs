@@ -38,6 +38,9 @@ internal static class TmdbTests
             TmdbClient.RouteFromUrl("https://themoviedb.org/tv/42-serie/season/2") != "tv/42/season/2")
             throw new Exception("O vínculo direto do TMDB precisa aceitar a ficha certa e rejeitar outros domínios.");
         handler.Series = true;
+        var episodeNames = await client.EpisodeNamesAsync("Série de Teste", "2022", 2, null, CancellationToken.None);
+        if (episodeNames.GetValueOrDefault(3) != "O Mapa" || episodeNames.ContainsKey(0))
+            throw new Exception("Os nomes dos episódios devem vir da temporada identificada.");
         var season = await client.LookupAsync("Série de Teste 2ª Temporada", "2025", CancellationToken.None);
         if (season is not { Title: "Série de Teste Temporada 2", Year: "2025",
                 Overview: "Sinopse da temporada.", TrailerId: "ENabcdefgh0" } ||
@@ -84,7 +87,7 @@ internal static class TmdbTests
                 "/3/movie/353081/videos" when uri.Query.Contains("include_video_language=pt,en,null,fr") => """{"results":[{"site":"YouTube","type":"Trailer","key":"FRabcdefgh0","iso_639_1":"fr"}]}""",
                 "/3/tv/42" when ParentVideo => """{"name":"Série de Teste","videos":{"results":[{"site":"YouTube","type":"Teaser","key":"PAabcdefgh0"}]}}""",
                 "/3/tv/42" => """{"name":"Série de Teste","created_by":[{"name":"Pessoa Criadora"}],"overview":"Sinopse da série."}""",
-                "/3/tv/42/season/2" => """{"air_date":"2025-04-03","overview":"Sinopse da temporada.","videos":{"results":[]}}""",
+                "/3/tv/42/season/2" => """{"air_date":"2025-04-03","overview":"Sinopse da temporada.","episodes":[{"episode_number":3,"name":"O Mapa"},{"episode_number":0,"name":"Ignorar"}],"videos":{"results":[]}}""",
                 "/3/tv/42/season/2/videos" when ParentVideo => """{"results":[]}""",
                 "/3/tv/42/season/2/videos" when uri.Query.Contains("language=en-US") =>
                     """{"results":[{"site":"YouTube","type":"Trailer","key":"ENabcdefgh0"}]}""",

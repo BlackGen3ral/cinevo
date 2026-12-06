@@ -174,7 +174,7 @@ public partial class MainWindow
             more = matches.Count > offset + limit,
             resultCount = matches.Count,
             spotlight = spotlight == null ? null : WebMovieFor(spotlight,profile),
-            returning = spotlight == null ? null : returning.Select(m=>WebMovieFor(m,profile)).ToArray(),
+            returning = spotlight == null ? null : returning.Select(m=>WebMovieFor(m,profile, includeEpisodeName: true)).ToArray(),
             favorites = spotlight == null ? null : favorites.Select(m=>WebMovieFor(m,profile)).ToArray(),
             nextEpisodes=spotlight==null?null:HomeFeed.Next(feed,profile,library.ActiveViewer).Select(m=>WebMovieFor(m,profile)).ToArray(),
             recentDownloads=spotlight==null?null:saved.Where(m=>m.HasLocalFile&&m.DownloadedAt!=null).OrderByDescending(m=>m.DownloadedAt).Take(12).Select(m=>WebMovieFor(m,profile)).ToArray(),
@@ -193,7 +193,7 @@ public partial class MainWindow
 
     private string WebId(Movie movie){WebMovie(movie);return webIds[movie];}
     private object WebMovie(Movie movie)=>WebMovieFor(movie,library.ActiveViewer);
-    private object WebMovieFor(Movie movie,string profile)
+    private object WebMovieFor(Movie movie,string profile, bool includeEpisodeName = false)
     {
         var viewing=Viewers.Get(movie,profile,library.ActiveViewer);
         var kind = ImportedTitle.Describe(movie);
@@ -220,6 +220,7 @@ public partial class MainWindow
             seriesTitle = kind.Series,
             kind.Season,
             kind.Episode,
+            episodeName = includeEpisodeName ? kind.EpisodeName(movie) : null,
             customTrailer = MovieTrailer.FromUrl(movie.TrailerUrl)?.VideoId,
             tmdbLink = movie.TmdbUrl,
             tmdbConfigured = File.Exists(TmdbClient.CredentialPath),
@@ -395,6 +396,12 @@ public partial class MainWindow
             if (command.Id == null || !webMovies.TryGetValue(command.Id, out var selected) || !library.Movies.Contains(selected))
                 throw new InvalidDataException("O título não está mais disponível.");
             return await StartDesktopPlaybackAsync(selected);
+        }
+        if (command.Name == "resume-episode-name")
+        {
+            if (command.Id == null || !webMovies.TryGetValue(command.Id, out var movie) || !library.Movies.Contains(movie))
+                throw new InvalidDataException("O episódio não está mais disponível.");
+            return await ResumeEpisodeAsync(movie);
         }
         if (command.Name == "import-checkpoints")
             return ImportJobs();
@@ -600,7 +607,8 @@ public partial class MainWindow
     {
         if (!movie.ImportedOnly) return;
         movie.ImportedOnly = false;
-        library.Save();
+        try { library.Save(); }
+        catch { movie.ImportedOnly = true; throw; }
         Status.Text = $"Adicionado à biblioteca · {movie.Title}";
         Refresh();
     }

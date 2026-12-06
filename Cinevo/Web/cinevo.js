@@ -67,6 +67,7 @@ async function request(path, options = {}) {
 async function send(name, id, trigger) {
   if (name === 'settings' || name === 'tmdb-settings') return openSettings(name === 'tmdb-settings' ? 'tmdb' : 'general');
   if (name === 'details') return openMovieEditor(id, trigger);
+  const promotion = name === 'add-to-library' ? captureLibraryAddition(id, trigger) : null;
   if (trigger) trigger.disabled = true;
   try {
     if (name === 'play') {
@@ -79,7 +80,10 @@ async function send(name, id, trigger) {
       body: JSON.stringify({ name, id })
     });
     if (['favorite', 'watched', 'add-to-library'].includes(name)) {
-      if (name === 'add-to-library' && $('#details').open) $('#details').close();
+      if (promotion) {
+        if ($('#details').open) $('#details').close();
+        showLibraryAddition(promotion);
+      }
       await refresh(false, true);
     }
   } catch (error) {
@@ -87,6 +91,65 @@ async function send(name, id, trigger) {
   } finally {
     if (trigger && trigger.isConnected) trigger.disabled = false;
   }
+}
+
+let libraryNoticeTimer;
+function captureLibraryAddition(id, trigger) {
+  const detail = $('#details').open && detailId === id;
+  const card = trigger?.closest('.card') || document.querySelector('[data-movie="' + CSS.escape(id || '') + '"]');
+  const artwork = detail ? $('.detail-artwork') : card?.querySelector('.poster');
+  const image = artwork?.querySelector('img');
+  return {
+    title: (detail ? $('#detail-title')?.textContent : card?.querySelector('.poster-button')?.title) || '',
+    rect: artwork?.getBoundingClientRect(),
+    image: image?.complete && image.naturalWidth > 0 ? image.cloneNode(false) : null
+  };
+}
+
+function showLibraryAddition({ title, rect, image }) {
+  const notice = $('#library-add-notice');
+  notice.replaceChildren();
+  const copy = node('span', 'library-add-copy');
+  copy.append(node('strong', '', 'Adicionado à biblioteca'));
+  if (title) copy.append(node('small', '', title));
+  const icon = node('span', 'surface-emblem');
+  icon.dataset.icon = 'library';
+  icon.setAttribute('aria-hidden', 'true');
+  notice.append(icon, copy);
+  clearTimeout(libraryNoticeTimer);
+  notice.classList.add('visible');
+  libraryNoticeTimer = setTimeout(() => {
+    notice.classList.remove('visible');
+    notice.replaceChildren();
+  }, 3400);
+
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const target = $('.sidebar nav [data-section="library"]');
+  if (!target) return;
+  const end = target.getBoundingClientRect();
+  if (!rect?.width || !end.width || end.bottom < 0 || end.top > innerHeight ||
+      rect.bottom < 0 || rect.top > innerHeight) return;
+  $('.library-add-flight')?.remove();
+  const flying = node('span', 'library-add-flight');
+  flying.setAttribute('aria-hidden', 'true');
+  if (image) { image.alt = ''; flying.append(image); }
+  else flying.dataset.icon = 'library';
+  const x = rect.left + rect.width / 2;
+  const y = rect.top + rect.height / 2;
+  const dx = end.left + end.width / 2 - x;
+  const dy = end.top + end.height / 2 - y;
+  flying.style.left = x + 'px';
+  flying.style.top = y + 'px';
+  document.body.append(flying);
+  const motion = flying.animate([
+    { transform: 'translate(-50%, -50%) scale(.84)', opacity: .75 },
+    { transform: 'translate(-50%, -50%) translate(' + dx * .28 + 'px,' + (dy * .2 - 24) + 'px) scale(1)', opacity: 1, offset: .27 },
+    { transform: 'translate(-50%, -50%) translate(' + dx + 'px,' + dy + 'px) scale(.2)', opacity: 0 }
+  ], { duration: 620, easing: 'cubic-bezier(.25,.65,.26,1)' });
+  motion.finished.then(() => flying.remove(), () => flying.remove());
+  target.animate([{ boxShadow: '0 0 0 0 transparent' },
+    { boxShadow: '0 0 0 3px var(--accent)', offset: .3 },
+    { boxShadow: '0 0 0 7px transparent' }], { duration: 460, delay: 480, easing: 'ease-out' });
 }
 
 function poster(movie, className) {
@@ -223,7 +286,7 @@ function openCoverMenu(event, movie, posterButton) {
     control.dataset.icon = icon;
     coverMenu.append(control);
   };
-  if (movie.importedOnly) addAction('Adicionar à biblioteca', 'add', () => send('add-to-library', movie.id));
+  if (movie.importedOnly) addAction('Adicionar à biblioteca', 'add', () => send('add-to-library', movie.id, posterButton));
   addAction(movie.favorite ? 'Remover dos favoritos' : 'Favoritar', 'favorite', () => send('favorite', movie.id));
   addAction(movie.watched ? 'Marcar como não assistido' : 'Marcar como assistido', 'info', () => send('watched', movie.id));
   addAction('Editar detalhes e capa', 'info', () => send('details', movie.id));
@@ -243,24 +306,75 @@ function openCoverMenu(event, movie, posterButton) {
   };
 }
 
-function movieCard(movie) {
+function resumeTime(movie) {
+  const duration = movie.durationMilliseconds || 0;
+  const position = movie.resumeMilliseconds || 0;
+  const remaining = duration > position;
+  const milliseconds = remaining ? duration - position : position;
+  if (milliseconds < 60000) return remaining ? 'Menos de 1 min restante' : 'Você parou em ' + Math.floor(milliseconds / 1000) + ' s';
+  const minutes = remaining ? Math.ceil(milliseconds / 60000) : Math.floor(milliseconds / 60000);
+  const hours = Math.floor(minutes / 60);
+  const format = [hours ? hours + ' h' : '', minutes % 60 ? minutes % 60 + ' min' : ''].filter(Boolean).join(' ');
+  if (!remaining) return 'Você parou em ' + format;
+  return format + (minutes <= 1 ? ' restante' : ' restantes');
+}
+
+const resumeEpisodeNames = new Map();
+function resumeOverlay(movie, control, title) {
+  const overlay = node('span', 'resume-overlay');
+  const metadata = movie.mediaType === 'series' ? mediaLabel(movie) : '';
+  const episode = node('span', 'resume-episode', movie.episodeName);
+  episode.hidden = !movie.episodeName;
+  const time = resumeTime(movie);
+  const play = node('span', 'resume-play');
+  play.dataset.icon = movie.canPlay ? 'play' : 'info';
+  play.setAttribute('aria-hidden', 'true');
+  function label() {
+    control.setAttribute('aria-label', [movie.canPlay ? 'Continuar ' + title : 'Ver detalhes de ' + title,
+      metadata, episode.textContent, time].filter(Boolean).join(', '));
+  }
+  if (metadata) overlay.append(node('span', 'resume-location', metadata));
+  overlay.append(episode, node('span', 'resume-time', time), play);
+  label();
+  if (!movie.episodeName && movie.mediaType === 'series' && movie.season != null && movie.episode != null && movie.tmdbConfigured) {
+    const key = movie.id + '|' + movie.season + '|' + movie.episode + '|' + movie.tmdbRevision;
+    if (!resumeEpisodeNames.has(key)) {
+      if (resumeEpisodeNames.size >= 72) resumeEpisodeNames.clear();
+      resumeEpisodeNames.set(key, transferAction('resume-episode-name', movie.id).catch(() => null));
+    }
+    resumeEpisodeNames.get(key).then(result => {
+      if (!result?.name || !episode.isConnected) return;
+      episode.textContent = result.name;
+      episode.hidden = false;
+      label();
+    });
+  }
+  return overlay;
+}
+
+function movieCard(movie, resume = false) {
   const imported = state.section === 'imports';
-  const card = node('article', imported ? 'card import-card' : 'card');
+  const card = node('article', resume ? 'card resume-card' : imported ? 'card import-card' : 'card');
   card.dataset.movie = movie.id;
   const open = node('button', 'poster-button');
   open.type = 'button';
   open.title = movie.title;
-  open.onclick = () => openWithCover(movie,open.querySelector('img'));
+  open.onclick = resume && movie.canPlay ? () => send('play', movie.id, open) :
+    () => openWithCover(movie,open.querySelector('img'));
   open.oncontextmenu = event => openCoverMenu(event, movie, open);
   const art = node('span', 'poster', movie.title[0]?.toUpperCase() || 'C');
   const image = poster(movie);
   if (image) { art.append(image); imageObserver.observe(image); }
-  const detail = node('span', 'poster-action');
-  detail.dataset.icon = 'info';
-  detail.setAttribute('aria-hidden', 'true');
-  art.append(detail);
-  const info = selectionInfo(movie, imported);
-  if (info) art.append(info);
+  const displayTitle = movie.mediaType === 'series' && !imported ? movie.seriesTitle || movie.title : movie.title;
+  if (resume) art.append(resumeOverlay(movie, open, displayTitle));
+  else {
+    const detail = node('span', 'poster-action');
+    detail.dataset.icon = 'info';
+    detail.setAttribute('aria-hidden', 'true');
+    art.append(detail);
+    const info = selectionInfo(movie, imported);
+    if (info) art.append(info);
+  }
   if (!movie.watched && movie.progress > 0) {
     const progress = node('progress');
     progress.max = 100;
@@ -269,13 +383,13 @@ function movieCard(movie) {
     art.append(progress);
   }
   const text = node('div', 'card-text');
-  text.append(node('strong', '', movie.mediaType === 'series' && !imported ? movie.seriesTitle : movie.title));
-  const meta = [movie.year, mediaLabel(movie), imported ? (movie.importedOnly ? '' : 'Na biblioteca') : movie.genre]
+  text.append(node('strong', '', displayTitle));
+  const meta = (resume ? [movie.year] : [movie.year, mediaLabel(movie), imported ? (movie.importedOnly ? '' : 'Na biblioteca') : movie.genre])
     .filter(Boolean).join(' · ');
   if (meta) text.append(node('small', '', meta));
   open.append(art, text);
   card.append(open);
-  if (state.section === 'library' && movie.mediaType !== 'series' && movie.canPlay) {
+  if (!resume && state.section === 'library' && movie.mediaType !== 'series' && movie.canPlay) {
     const play = command(movie.resumeMilliseconds > 1000 && !movie.watched ? 'Continuar' : 'Assistir',
       'secondary', 'play', movie.id);
     play.dataset.icon = 'play';
@@ -461,7 +575,7 @@ function renderShelf(id, title, movies, rail, index) {
     const old = previous.get(movie.id);
     let card = old;
     if (old?.dataset.signature !== key) {
-      card = movieCard(movie);
+      card = movieCard(movie, id === 'returning');
       card.dataset.signature = key;
       const oldImage = old?.querySelector('img');
       const newImage = card.querySelector('img');
@@ -541,7 +655,6 @@ function render(data) {
   if (home && data.nextEpisodes?.length) showShelf('next-episodes','Próximo episódio',data.nextEpisodes,true);
   if (home && data.recentDownloads?.length) showShelf('recent-downloads','Recém-baixados · prontos no PC',data.recentDownloads,true);
   if (home && data.favorites?.length) showShelf('favorites', 'Seus favoritos', data.favorites, true);
-  if (home && state.movies.length > 1) showShelf('recent', 'Adicionados recentemente', state.movies.slice(0, 12), true);
   if (state.movies.length) {
     if (state.section === 'imports') {
       const bySite = Map.groupBy(state.movies, movie => movie.site || 'Origem desconhecida');
