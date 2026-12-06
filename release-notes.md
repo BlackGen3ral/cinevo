@@ -1,3 +1,1 @@
-- A Central de Séries separa os episódios das fontes da temporada, dos vídeos extras e das versões alternativas.
-- A versão baixada tem prioridade quando o mesmo episódio aparece mais de uma vez. A temporada conta apenas episódios individuais.
-- A ficha de série ganhou uma lista compacta, indicadores de disponibilidade e progresso, e um atalho para retomar o episódio certo.
+- Os botões de reprodução da Central de Séries ganharam fundo azul-violeta, texto claro e foco na mesma paleta.

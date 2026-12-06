@@ -355,6 +355,9 @@ body{background:radial-gradient(ellipse at 80% 0,#25223933,transparent 48%),var(
 .series-synopsis{max-width:65ch;margin-top:8px;max-height:8em;overflow:auto}
 .series-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:13px}
 .series-toolbar:empty{display:none}
+.series-hub .button.primary{color:#f8faff;border-color:#aaa8ff99;background:linear-gradient(125deg,#354c9e,#4e4499);box-shadow:0 5px 18px #111b543f}
+.series-hub .button.primary:hover{background:linear-gradient(125deg,#415bb0,#5b50ac);border-color:#c1c4ff}
+.series-hub .button.primary:focus-visible{outline-color:#c1c4ff}
 .series-next-code,.episode-number,.season-count{font-variant-numeric:tabular-nums}
 .series-next-code{color:#dcc9f1;font-size:12px;padding:0 6px;white-space:nowrap}
 .season-tabs{display:flex;gap:8px;overflow:auto;padding:8px 4px 12px;margin:14px 0 4px}
