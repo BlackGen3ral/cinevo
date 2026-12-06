@@ -1,3 +1,2 @@
-- Downloads BitTorrent agora usam um motor integrado ao Cinevo e mostram progresso, velocidade e previsão reais quando há dados suficientes.
-- A fila guarda os downloads pausados e em andamento para retomar após fechar o app. Ative o segundo plano em Configurações de downloads para manter o Cinevo na bandeja.
-- O qBittorrent externo continua disponível como opção, com a fila que você já tem nele.
+- Quando o portal atinge um limite, o Cinevo pode importar títulos, capas e temporadas diretamente de catálogos com dados públicos estruturados, com paginação.
+- Corrigido o aviso de retomada em tentativas de importação que não processaram nenhum título.

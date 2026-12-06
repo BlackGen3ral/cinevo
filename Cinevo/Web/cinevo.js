@@ -948,6 +948,11 @@ async function runImport(finishing = false) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: 'import-batch', address, continuation: importing.continuation, importRoot: importing.root })
       })).json();
+      if (!result.count && result.partial && !count) {
+        importing.next = '';
+        message = result.partial;
+        break;
+      }
       count += result.count;
       total = Math.max(total, result.total || 0);
       syncNeeded ||= !result.local && result.count > 0;
@@ -968,17 +973,19 @@ async function runImport(finishing = false) {
     if (importing.paused && importing.next) message = 'Importação pausada.';
   } catch (error) {
     message = error.message;
+    if (!count) importing.next = '';
   } finally {
     $('#pause-import').hidden = true;
     if (count) {
       progress.textContent = 'Atualizando Filmes importados…';
       try {
+        await refresh();
         if (syncNeeded) await request('/api/action', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ name: 'sync-imports' })
         });
-        await refresh();
+        if (syncNeeded) await refresh();
         if (!importing.next) await request('/api/action', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ name: 'import-finish', address: importing.root })

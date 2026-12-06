@@ -21,6 +21,70 @@ public partial class MainWindow
     {
         address = CatalogWatch.NormalizeImportAddress(address);
         var origin = new Uri(address);
+        if (!origin.AbsolutePath.TrimEnd('/').EndsWith("/wp-json/wp/v2/posts", StringComparison.Ordinal))
+        {
+            var page = await ReadPublicCatalogAsync(origin, token);
+            if (page.Movies.Count > 0)
+            {
+                var existingSources = library.Movies.Select(movie => movie.SourceUrl).ToHashSet(StringComparer.Ordinal);
+                var added = new List<Movie>();
+                foreach (var movie in page.Movies)
+                {
+                    if (!existingSources.Add(movie.SourceUrl)) continue;
+                    movie.ImportedFrom = origin.GetLeftPart(UriPartial.Authority) + "/";
+                    movie.ImportedOnly = true;
+                    movie.PortalId = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(movie.SourceUrl)));
+                    added.Add(movie);
+                }
+                SaveLocalImport(added);
+                return new PortalImportBatch(page.Movies.Count, page.Next, "Importação feita diretamente da origem.", "", Local: true);
+            }
+        }
+        return await ImportWordPressCatalogAsync(origin, token);
+    }
+
+    private static async Task<PublicCatalogPage> ReadPublicCatalogAsync(Uri page, CancellationToken token)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(25));
+        for (var redirect = 0; redirect < 5; redirect++)
+        {
+            await RemoteFiles.ValidateAsync(page.AbsoluteUri, timeout.Token);
+            using var response = await CatalogHttp.GetAsync(page, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+            if ((int)response.StatusCode is 301 or 302 or 303 or 307 or 308)
+            {
+                if (response.Headers.Location == null) break;
+                page = new UriBuilder(new Uri(page, response.Headers.Location)) { Fragment = "" }.Uri;
+                continue;
+            }
+            if ((int)response.StatusCode is 401 or 403 or 429)
+                throw new InvalidDataException("A origem recusou a consulta (HTTP " + (int)response.StatusCode + ").");
+            if (!response.IsSuccessStatusCode || response.Content.Headers.ContentType?.MediaType is not ("text/html" or "application/xhtml+xml"))
+                return new([], "");
+            var bytes = await RemoteFiles.ReadBoundedAsync(response, 2 * 1024 * 1024, timeout.Token);
+            try
+            {
+                return await Task.Run(() => PublicCatalogPage.Parse(Encoding.UTF8.GetString(bytes), page), timeout.Token);
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                throw new InvalidDataException("A página da origem demorou demais para ser analisada.");
+            }
+        }
+        throw new InvalidDataException("A origem redirecionou a importação muitas vezes.");
+    }
+
+    private void SaveLocalImport(List<Movie> added)
+    {
+        if (added.Count == 0) return;
+        library.Movies.AddRange(added);
+        try { library.Save(); }
+        catch { foreach (var movie in added) library.Movies.Remove(movie); throw; }
+        Refresh();
+    }
+
+    private async Task<PortalImportBatch> ImportWordPressCatalogAsync(Uri origin, CancellationToken token)
+    {
         var api = new UriBuilder(origin) { Fragment = "" };
         var isApi = origin.AbsolutePath.TrimEnd('/').EndsWith("/wp-json/wp/v2/posts", StringComparison.Ordinal);
         if (!isApi)
@@ -51,7 +115,7 @@ public partial class MainWindow
                 continue;
             }
             if (!response.IsSuccessStatusCode || response.Content.Headers.ContentType?.MediaType != "application/json")
-                throw new InvalidDataException("O portal está indisponível e a origem não ofereceu uma listagem pública compatível. Tente novamente mais tarde ou importe a página de um filme.");
+                throw new InvalidDataException("A origem não ofereceu uma listagem pública compatível. Tente o endereço de um filme específico.");
             var bytes = await RemoteFiles.ReadBoundedAsync(response, 2 * 1024 * 1024, timeout.Token);
             using var json = JsonDocument.Parse(bytes);
             if (json.RootElement.ValueKind != JsonValueKind.Array)
@@ -73,7 +137,7 @@ public partial class MainWindow
                     !Uri.TryCreate(link.GetString(), UriKind.Absolute, out var source) || source.Host != origin.Host ||
                     !RemoteFiles.IsPublicHttps(source.AbsoluteUri) || !post.TryGetProperty("title", out var titleNode) ||
                     !titleNode.TryGetProperty("rendered", out var titleValue) || titleValue.ValueKind != JsonValueKind.String) continue;
-                var title = CatalogText(titleValue.GetString()!, 240);
+                var title = PublicCatalogPage.CleanText(titleValue.GetString()!, 240);
                 if (title.Length == 0) continue;
                 count++;
                 if (!existingSources.Add(source.AbsoluteUri)) continue;
@@ -84,7 +148,7 @@ public partial class MainWindow
                     Year = Regex.Match(title, @"\b(?:19|20)\d{2}\b").Value
                 };
                 if (post.TryGetProperty("excerpt", out var excerpt) && excerpt.TryGetProperty("rendered", out var synopsis) && synopsis.ValueKind == JsonValueKind.String)
-                    movie.Description = CatalogText(synopsis.GetString()!, 2000);
+                    movie.Description = PublicCatalogPage.CleanText(synopsis.GetString()!, 2000);
                 if (post.TryGetProperty("_embedded", out var embedded) && embedded.TryGetProperty("wp:featuredmedia", out var images) && images.ValueKind == JsonValueKind.Array &&
                     images.GetArrayLength() > 0 && images[0].TryGetProperty("source_url", out var cover) && cover.ValueKind == JsonValueKind.String && RemoteFiles.IsPublicHttps(cover.GetString()!))
                     movie.PortalCoverUrl = cover.GetString()!;
@@ -93,12 +157,9 @@ public partial class MainWindow
                     if (movie.PortalCoverUrl.Length == 0) movie.PortalCoverUrl = poster.Cover;
                     if (movie.Year.Length == 0) movie.Year = poster.Year;
                 }
-                library.Movies.Add(movie);
                 added.Add(movie);
             }
-            try { library.Save(); }
-            catch { foreach (var movie in added) library.Movies.Remove(movie); throw; }
-            Refresh();
+            SaveLocalImport(added);
             var query = current.Query.TrimStart('?').Split('&');
             var pageValue = query.FirstOrDefault(part => part.StartsWith("page="))?[5..];
             var pageNumber = int.TryParse(pageValue, out var pageIndex) ? pageIndex : 1;
@@ -108,13 +169,6 @@ public partial class MainWindow
             return new PortalImportBatch(count, pageNumber < pages ? next.Uri.AbsoluteUri : "", "Importação recuperada diretamente da origem.", "", total, true);
         }
         throw new InvalidDataException("A origem redirecionou a importação muitas vezes.");
-    }
-
-    private static string CatalogText(string text, int limit)
-    {
-        var clean = WebUtility.HtmlDecode(Regex.Replace(text, "<[^>]*>", " ", RegexOptions.None, TimeSpan.FromMilliseconds(200)));
-        clean = Regex.Replace(clean, @"\s+", " ", RegexOptions.None, TimeSpan.FromMilliseconds(200)).Trim();
-        return clean[..Math.Min(limit, clean.Length)];
     }
 
     private static async Task<Dictionary<string, (string Cover, string Year)>> ReadCatalogArtAsync(HttpClient http, Uri address, CancellationToken token)
@@ -134,7 +188,7 @@ public partial class MainWindow
                 if (!Uri.TryCreate(address, WebUtility.HtmlDecode(card.Groups["url"].Value), out var source) || source.Host != address.Host) continue;
                 var image = Regex.Match(card.Groups["body"].Value, "<img\\b[^>]*src=[\"'](?<src>[^\"']+)[\"']", RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(200));
                 if (!image.Success || !Uri.TryCreate(address, WebUtility.HtmlDecode(image.Groups["src"].Value), out var cover) || !RemoteFiles.IsPublicHttps(cover.AbsoluteUri)) continue;
-                result.TryAdd(source.AbsoluteUri, (cover.AbsoluteUri, Regex.Match(CatalogText(card.Groups["body"].Value, 500), @"\b(?:19|20)\d{2}\b").Value));
+                result.TryAdd(source.AbsoluteUri, (cover.AbsoluteUri, Regex.Match(PublicCatalogPage.CleanText(card.Groups["body"].Value, 500), @"\b(?:19|20)\d{2}\b").Value));
             }
         }
         catch (Exception ex) when (ex is IOException or HttpRequestException or RegexMatchTimeoutException) { }

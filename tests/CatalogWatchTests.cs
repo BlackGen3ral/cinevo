@@ -5,6 +5,26 @@ internal static class CatalogWatchTests
 {
     public static async Task Run()
     {
+        var publicPage = new Uri("https://example.org/");
+        var decoded = PublicCatalogPage.Parse("""
+            <script type="application/ld+json">invalid</script>
+            <script type="application/ld+json">
+            {"@type":"CollectionPage","mainEntity":{"@type":"ItemList","itemListElement":[
+              {"@type":"ListItem","item":{"@type":"Movie","name":"Filme &amp; Companhia","url":"/filme/","copyrightYear":"2023","image":"https://img.example.org/capa.webp"}},
+              {"@type":"ListItem","url":"/serie/","name":"Série de teste","item":{"@type":["CreativeWork","TVEpisode"],"episodeNumber":3}},
+              {"@type":"ListItem","item":{"@type":"Movie","name":"Repetido","url":"/filme/#trailer"}},
+              {"@type":"ListItem","item":{"@type":"Movie","name":"Fora da origem","url":"https://other.example.org/filme/"}}]}}
+            </script>
+            <a rel="next" href="https://other.example.org/pg/"></a>
+            <a aria-label="Próxima página" href="/pagina/2/?a=1&amp;b=2">Próxima</a>
+            """, publicPage);
+        if (decoded.Movies.Count != 2 || decoded.Movies[0].Title != "Filme & Companhia" || decoded.Movies[0].Year != "2023" ||
+            decoded.Movies[0].PortalCoverUrl != "https://img.example.org/capa.webp" || decoded.Movies[1].MediaType != "series" ||
+            decoded.Movies[1].Episode != 3 || decoded.Next != "https://example.org/pagina/2/?a=1&b=2")
+            throw new Exception("Falha na leitura da listagem pública, capas, séries, deduplicação ou próxima página.");
+        var empty = PublicCatalogPage.Parse("""<a rel="next" href="https://127.0.0.1/">Próxima</a>""", publicPage);
+        if (empty.Movies.Count != 0 || empty.Next.Length != 0)
+            throw new Exception("Uma página sem dados de filmes não pode importar um título ou seguir um link privado.");
         var pendingLibrary = new Library
         {
             ImportCheckpoints = [new ImportCheckpoint

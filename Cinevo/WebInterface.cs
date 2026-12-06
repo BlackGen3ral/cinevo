@@ -398,7 +398,7 @@ public partial class MainWindow
             return await StartDesktopPlaybackAsync(selected);
         }
         if (command.Name == "import-checkpoints")
-            return library.ImportCheckpoints.OrderByDescending(item => item.Updated).ToArray();
+            return library.ImportCheckpoints.Where(item => item.Count > 0).OrderByDescending(item => item.Updated).ToArray();
         if (command.Name == "movie-sources")
         {
             if (command.Id == null || !webMovies.TryGetValue(command.Id, out var selected) || !library.Movies.Contains(selected))
@@ -491,18 +491,17 @@ public partial class MainWindow
             try
             {
                 if (TmdbClient.IsSiteUrl(address)) return await ImportTmdbAsync(address);
-                var connection = await PortalService.GetOrCreateConnectionAsync(lifetime.Token);
                 var root = command.ImportRoot ?? address;
                 if (!RemoteFiles.IsPublicHttps(root) || root.Length > 4000) throw new InvalidDataException("Origem da importação inválida.");
                 var checkpoint = library.ImportCheckpoints.FirstOrDefault(item => item.Root == root);
+                var batch = await ImportTrackedBatchAsync(address, command.Continuation, root);
+                if (batch.Count == 0) return batch;
                 if (!command.Continuation || checkpoint == null)
                 {
-                    checkpoint = new ImportCheckpoint { Root = root, Next = address };
+                    checkpoint = new ImportCheckpoint { Root = root };
                     library.ImportCheckpoints.RemoveAll(item => item.Root == root);
                     library.ImportCheckpoints.Add(checkpoint);
-                    library.Save();
                 }
-                var batch = await ImportTrackedBatchAsync(connection, address, command.Continuation);
                 checkpoint.Next = batch.Next.Length > 0 ? batch.Next : batch.Partial.Length > 0 ? address : "";
                 checkpoint.Count += batch.Count;
                 checkpoint.Total = Math.Max(checkpoint.Total, batch.Total);
@@ -513,7 +512,11 @@ public partial class MainWindow
             }
             catch (System.Net.Http.HttpRequestException)
             {
-                throw new InvalidDataException("O portal está indisponível. Confira a conexão e tente novamente.");
+                throw new InvalidDataException("Não foi possível acessar o endereço. Confira a conexão e tente novamente.");
+            }
+            catch (System.Net.Sockets.SocketException)
+            {
+                throw new InvalidDataException("Não foi possível localizar o endereço. Confira o link e tente novamente.");
             }
             catch (OperationCanceledException) when (!lifetime.IsCancellationRequested)
             {

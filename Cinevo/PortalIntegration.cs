@@ -78,6 +78,7 @@ public partial class MainWindow
             pause.IsEnabled = true;
             resume.Visibility = Visibility.Collapsed;
             var count = 0;
+            var syncNeeded = false;
             var outcome = "";
             try
             {
@@ -89,12 +90,12 @@ public partial class MainWindow
                     next = null;
                     return;
                 }
-                var connection = await PortalService.GetOrCreateConnectionAsync(lifetime.Token);
                 while (!paused && !string.IsNullOrEmpty(next))
                 {
                     var current = next;
-                    var batch = await ImportTrackedBatchAsync(connection, current, continuation);
+                    var batch = await ImportTrackedBatchAsync(current, continuation);
                     count += batch.Count;
+                    syncNeeded |= !batch.Local && batch.Count > 0;
                     next = batch.Next;
                     outcome = batch.Message;
                     continuation = true;
@@ -126,7 +127,7 @@ public partial class MainWindow
             finally
             {
                 pause.Visibility = Visibility.Collapsed;
-                if (!closed && count > 0)
+                if (!closed && syncNeeded)
                 {
                     message.Text = "Atualizando Filmes importados…";
                     var titlesReady = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
