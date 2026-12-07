@@ -12,7 +12,8 @@ internal sealed record ImportedTitle(string Type, string Series, int? Season, in
         var episode = Regex.Match(title, @"(?:\bepis[oó]dio\s*|\bepisode\s*|\bs\d{1,3}e)(?<n>\d{1,4})\b", RegexOptions.IgnoreCase);
         var seriesPath = Uri.TryCreate(movie.SourceUrl, UriKind.Absolute, out var uri) &&
             Regex.IsMatch(Uri.UnescapeDataString(uri.AbsolutePath), @"/(?:tv|series|séries|epis[oó]dios?|episodes?)/", RegexOptions.IgnoreCase);
-        if (movie.MediaType != "series" && !season.Success && !episode.Success && !seriesPath && movie.Season == null && movie.Episode == null)
+        if (movie.MediaType != "series" && movie.SeriesTitle.Length == 0 && !season.Success && !episode.Success && !seriesPath &&
+            movie.Season == null && movie.Episode == null && TmdbClient.RouteFromUrl(movie.TmdbUrl)?.StartsWith("tv/", StringComparison.Ordinal) != true)
             return new("movie", "", null, null);
         var end = Math.Min(season.Success ? season.Index : title.Length, episode.Success ? episode.Index : title.Length);
         var name = movie.SeriesTitle.Length > 0 ? movie.SeriesTitle : title[..end].TrimEnd(' ', '-', ':', '–', '—');

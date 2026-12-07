@@ -72,45 +72,83 @@ internal sealed class TmdbClient : IDisposable
     public async Task<Credit[]> PersonCreditsAsync(int id,CancellationToken token){using var json=await GetAsync("person/"+id+"/combined_credits?language=pt-BR",token);return Items(json.RootElement,"cast").Where(c=>Text(c,"media_type") is "movie" or "tv").Select(c=>{var movie=Text(c,"media_type")=="movie";var date=Text(c,movie?"release_date":"first_air_date");return new Credit((movie?"movie/":"tv/")+Number(c,"id"),Text(c,movie?"title":"name"),date.Length>=4?date[..4]:"");}).ToArray();}
 
     internal sealed record SearchAlias(string Title, string Year, string MediaType, string OriginalTitle = "");
-    internal sealed record StudioFilm(int Id, string Title, string OriginalTitle, string Year);
+    internal sealed record StudioTitle(int Id, string Title, string OriginalTitle, string Year, string MediaType = "movie");
+    internal sealed record StudioCatalog(StudioTitle[] Titles, bool Complete);
 
-    internal async Task<StudioFilm[]> StudioFilmsAsync(string companies, int[] collections, CancellationToken token)
+    internal async Task<StudioCatalog> StudioTitlesAsync(string companies, int[] collections, int[] classicFilms,
+        string? tvCompanies, int? keyword, CancellationToken token)
     {
-        static StudioFilm[] ReadFilms(JsonElement root, string property) => Items(root, property).Select(item =>
-        {
-            var date = Text(item, "release_date");
-            return new StudioFilm(Number(item, "id"), Text(item, "title"), Text(item, "original_title"),
-                date.Length >= 4 ? date[..4] : "");
-        }).Where(film => film.Id > 0).ToArray();
+        using var slots = new SemaphoreSlim(4);
 
-        async Task<StudioFilm[]> Discover()
+        async Task<JsonDocument> ReadAsync(string route)
         {
-            async Task<(int Pages, StudioFilm[] Films)> ReadPage(int page)
+            await slots.WaitAsync(token).ConfigureAwait(false);
+            try { return await GetAsync(route, token).ConfigureAwait(false); }
+            finally { slots.Release(); }
+        }
+
+        static StudioTitle ReadTitle(JsonElement item, bool tv)
+        {
+            var date = Text(item, tv ? "first_air_date" : "release_date");
+            var field = tv ? "name" : "title";
+            return new(Number(item, "id"), Text(item, field), Text(item, "original_" + field),
+                date.Length >= 4 ? date[..4] : "", tv ? "series" : "movie");
+        }
+
+        async Task<StudioTitle[]> Discover(bool tv, string filter, string value)
+        {
+            var endpoint = tv ? "discover/tv?include_null_first_air_dates=true" : "discover/movie?include_video=false";
+            var route = endpoint + "&language=pt-BR&include_adult=false&" + filter + "=" + Uri.EscapeDataString(value);
+            async Task<(int Pages, StudioTitle[] Titles)> ReadPage(int page)
             {
-                using var json = await GetAsync("discover/movie?language=pt-BR&include_adult=false&include_video=false&with_companies=" +
-                    Uri.EscapeDataString(companies) + "&page=" + page, token).ConfigureAwait(false);
-                return (Math.Min(500, Number(json.RootElement, "total_pages")), ReadFilms(json.RootElement, "results"));
+                using var json = await ReadAsync(route + "&page=" + page).ConfigureAwait(false);
+                return (Math.Min(500, Number(json.RootElement, "total_pages")),
+                    Items(json.RootElement, "results").Select(item => ReadTitle(item, tv)).ToArray());
             }
 
             var first = await ReadPage(1).ConfigureAwait(false);
-            var results = new List<StudioFilm>(first.Films);
+            var results = new List<StudioTitle>(first.Titles);
             for (var next = 2; next <= first.Pages; next += 3)
             {
                 var pages = await Task.WhenAll(Enumerable.Range(next, Math.Min(3, first.Pages - next + 1))
                     .Select(ReadPage)).ConfigureAwait(false);
-                foreach (var page in pages) results.AddRange(page.Films);
+                foreach (var page in pages) results.AddRange(page.Titles);
             }
             return results.ToArray();
         }
 
-        async Task<StudioFilm[]> ReadCollection(int id)
+        async Task<StudioTitle[]> ReadCollection(int id)
         {
-            using var json = await GetAsync($"collection/{id}?language=pt-BR", token).ConfigureAwait(false);
-            return ReadFilms(json.RootElement, "parts");
+            using var json = await ReadAsync($"collection/{id}?language=pt-BR").ConfigureAwait(false);
+            return Items(json.RootElement, "parts").Select(item => ReadTitle(item, false)).ToArray();
         }
 
-        var lists = await Task.WhenAll(collections.Select(ReadCollection).Append(Discover())).ConfigureAwait(false);
-        return lists.SelectMany(films => films).DistinctBy(film => film.Id).ToArray();
+        async Task<StudioTitle[]> ReadClassicFilm(int id)
+        {
+            using var json = await ReadAsync($"movie/{id}?language=pt-BR").ConfigureAwait(false);
+            return [ReadTitle(json.RootElement, false)];
+        }
+
+        static async Task<StudioTitle[]?> KeepAvailable(Task<StudioTitle[]> lookup, CancellationToken token)
+        {
+            try { return await lookup.ConfigureAwait(false); }
+            catch (Exception ex) when (!token.IsCancellationRequested &&
+                ex is HttpRequestException or IOException or InvalidDataException or JsonException or OperationCanceledException)
+            { return null; }
+        }
+
+        var requests = new List<Task<StudioTitle[]>> { Discover(false, "with_companies", companies) };
+        if (tvCompanies != null) requests.Add(Discover(true, "with_companies", tvCompanies));
+        if (keyword is int tag)
+        {
+            requests.Add(Discover(false, "with_keywords", tag.ToString()));
+            if (tvCompanies != null) requests.Add(Discover(true, "with_keywords", tag.ToString()));
+        }
+        requests.AddRange(collections.Select(ReadCollection));
+        requests.AddRange(classicFilms.Select(ReadClassicFilm));
+        var lists = await Task.WhenAll(requests.Select(lookup => KeepAvailable(lookup, token))).ConfigureAwait(false);
+        return new(lists.SelectMany(titles => titles ?? []).Where(title => title.Id > 0)
+            .DistinctBy(title => (title.MediaType, title.Id)).ToArray(), lists.All(list => list != null));
     }
 
     internal async Task<SearchAlias[]> SearchAliasesAsync(string query, CancellationToken token)
@@ -142,9 +180,12 @@ internal sealed class TmdbClient : IDisposable
         var result = await SearchTitleAsync(title, title, year, season, token, includeVideos, seriesOnly);
         // Some catalogs add a franchise number before the subtitle (e.g. Fallout).
         // Retry only that precise variation; keep the full subtitle and year checks.
-        var alternate = Regex.Replace(title, @"(?<=\p{L})\s+[1-9][0-9]?\s*(?=[–—:\-]\s*\p{L})", " ");
+        var alternate = TitleWithoutFranchiseNumber(title);
         return result ?? (alternate != title ? await SearchTitleAsync(alternate, alternate, year, season, token, includeVideos, seriesOnly) : null);
     }
+
+    internal static string TitleWithoutFranchiseNumber(string title) =>
+        Regex.Replace(title, @"(?<=\p{L})\s+[1-9][0-9]?\s*(?=[–—:\-]\s*\p{L})", " ");
 
     private async Task<TmdbDetails?> SearchTitleAsync(string query, string title, string year, Match season, CancellationToken token, bool includeVideos, bool? seriesOnly)
     {

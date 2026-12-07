@@ -14,6 +14,11 @@ internal static class TmdbTests
         var aliases = await client.SearchAliasesAsync("Iron Man", CancellationToken.None);
         if (aliases.Single() is not {Title:"Homem de Ferro",Year:"2008",MediaType:"movie",OriginalTitle:"Iron Man"})
             throw new Exception("A busca de nomes alternativos deve usar apenas fichas que correspondam ao título original.");
+        var studio = await client.StudioTitlesAsync("420|7505", [735, 1], [], "38679", 180547, CancellationToken.None);
+        if (studio.Complete || studio.Titles.Length != 5 || !studio.Titles.Any(title => title is { Id: 41, MediaType: "series", Year: "2015" }) ||
+            !studio.Titles.Any(title => title is { Id: 41, MediaType: "movie" }) || !studio.Titles.Any(title => title.Id == 43) ||
+            !studio.Titles.Any(title => title.Id == 44) || !studio.Titles.Any(title => title.Id == 45))
+            throw new Exception("O índice do estúdio deve reunir páginas de filmes e séries, coleções e palavras-chave mesmo quando uma fonte falhar.");
         var movie = await client.LookupAsync("Filme de Teste", "2024", CancellationToken.None);
         if (movie is not { Overview: "Sinopse em português.", Score: 8.2, Votes: 31, TrailerId: "BRabcdefgh0" } ||
             movie.Cast.Single().Role != "Protagonista" || movie.Directors.Single() != "Pessoa Diretora" ||
@@ -62,8 +67,15 @@ internal static class TmdbTests
             var uri = request.RequestUri!;
             if (uri.Host != "api.themoviedb.org" || request.Headers.Authorization?.Scheme != "Bearer")
                 throw new Exception("Destino ou autenticação do TMDB incorretos.");
+            if (uri.AbsolutePath == "/3/collection/1") return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
             var data = uri.AbsolutePath switch
             {
+                "/3/discover/movie" when uri.Query.Contains("with_keywords=180547") => """{"total_pages":1,"results":[{"id":41,"title":"Filme Marvel"}]}""",
+                "/3/discover/movie" when uri.Query.Contains("page=2") => """{"total_pages":2,"results":[{"id":43,"title":"Outro filme Marvel"}]}""",
+                "/3/discover/movie" => """{"total_pages":2,"results":[{"id":41,"title":"Filme Marvel"}]}""",
+                "/3/discover/tv" when uri.Query.Contains("with_keywords=180547") => """{"total_pages":1,"results":[{"id":45,"name":"Outra série Marvel"}]}""",
+                "/3/discover/tv" => """{"total_pages":1,"results":[{"id":41,"name":"Série Marvel","first_air_date":"2015-01-01"}]}""",
+                "/3/collection/735" => """{"parts":[{"id":44,"title":"Filme clássico"}]}""",
                 "/3/search/person" => """{"results":[{"id":7,"name":"Pessoa Atriz","known_for":[{"title":"Filme de Teste"}]}]}""",
                 "/3/person/7/combined_credits" => """{"cast":[{"id":41,"media_type":"movie","title":"Filme de Teste","release_date":"2024-01-01"},{"id":42,"media_type":"tv","name":"Série de Teste","first_air_date":"2025-01-01"},{"id":5,"media_type":"person","name":"Ignorar"}]}""",
                 "/3/search/multi" when uri.Query.Contains("Iron%20Man") => """

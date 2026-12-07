@@ -104,12 +104,13 @@ window.organizedSearch = query => {
   return loadSearchResults(searchView);
 };
 
-async function loadSearchResults(view, more = false) {
+async function loadSearchResults(view, more = false, chronological = !!view.chronological) {
   fetchCatalog?.abort();
   searchFetch?.abort();
   const search = searchFetch = new AbortController();
   const { section, site, type, query } = view;
-  const limit = more ? Math.min(view.limit + 60, 10000) : view.limit;
+  const changingOrder = chronological !== !!view.chronological;
+  const limit = changingOrder ? 60 : more ? Math.min(view.limit + 60, 10000) : view.limit;
   const oldIds = more ? new Set(state.movies.map(movie => movie.id)) : null;
   state.busy = true;
   $('#main').setAttribute('aria-busy', 'true');
@@ -117,22 +118,25 @@ async function loadSearchResults(view, more = false) {
   try {
     const response = await request('/api/action', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: search.signal,
-      body: JSON.stringify({ name: 'search-organized', address: query, section, site, mediaType: type, limit })
+      body: JSON.stringify({ name: 'search-organized', address: query, section, site, mediaType: type, limit, chronological })
     });
     const data = await response.json();
     if (searchView !== view || search.signal.aborted) return false;
     if (section === 'imports') updateImportFilters(data.sites);
-    if (data.studioStatus && !data.films.length && view.studioGrid?.querySelector('.card')) {
+    const timeline = data.timeline || [];
+    const movies = [...data.films, ...data.series, ...data.episodes, ...timeline];
+    if (data.studioStatus && !movies.length && view.studioSections && searchContent.querySelector('.card')) {
       showSearchMessage(view, data.studioStatus);
       return false;
     }
 
-    state.movies = [...data.films, ...data.series, ...data.episodes];
+    state.movies = movies;
     view.limit = limit;
     if (data.studio) {
+      view.chronological = data.chronological;
       renderStudioSearch(view, data);
       if (oldIds) {
-        const newCard = [...view.studioGrid.children].find(card => card.dataset.movie && !oldIds.has(card.dataset.movie));
+        const newCard = [...searchContent.querySelectorAll('.grid > .card')].find(card => !oldIds.has(card.dataset.movie));
         newCard?.querySelector('.poster-button')?.focus({ preventScroll: false });
       }
     } else {
@@ -158,21 +162,68 @@ function showSearchMessage(view, text) {
 }
 
 function renderStudioSearch(view, data) {
-  if (!view.studioGrid) {
-    view.studioGrid = node('div', 'grid');
+  if (!view.studioSections) {
+    const marvel = data.studio === 'Marvel';
+    view.studioSections = [];
     view.summary = node('p', 'meta');
-    view.empty = node('p', 'meta', 'Nenhum filme identificado com os filtros atuais.');
-    view.more = button('Mostrar mais filmes', 'secondary', () => loadSearchResults(view, true));
-    searchContent.replaceChildren(node('h1', '', 'Filmes da ' + data.studio), view.summary,
-      view.studioGrid, view.empty, view.message, view.more);
+    view.empty = node('p', 'meta', 'Nenhum título identificado com os filtros atuais.');
+    view.more = button(marvel && view.type !== 'movie' ? 'Mostrar mais títulos' : 'Mostrar mais filmes', 'secondary', () => loadSearchResults(view, true));
+    const heading = marvel && view.type !== 'movie' ? 'Marvel nos importados' : 'Filmes da ' + data.studio;
+    searchContent.replaceChildren(node('h1', '', heading), view.summary);
+    if (marvel) {
+      const orders = node('div', 'actions studio-order');
+      orders.setAttribute('role', 'group');
+      orders.setAttribute('aria-label', 'Ordem dos títulos da Marvel');
+      view.listOrder = button('Todos os títulos', 'secondary', () => {
+        if (view.chronological || state.busy) loadSearchResults(view, false, false);
+      });
+      view.timelineOrder = button('Cronologia do MCU', 'secondary', () => {
+        if (!view.chronological || state.busy) loadSearchResults(view, false, true);
+      });
+      orders.append(view.listOrder, view.timelineOrder);
+      view.timelineGrid = node('div', 'grid');
+      view.timelineGrid.hidden = true;
+      searchContent.append(orders, view.timelineGrid);
+      view.timelineSource = node('a', 'detail-source studio-reference', 'Referência da ordem do MCU ↗');
+      view.timelineSource.href = 'https://www.disneyplus.com/pt-br/browse/page-60f4707d-19bb-4c0c-9390-ab269137be50';
+      view.timelineSource.target = '_blank';
+      view.timelineSource.rel = 'noopener noreferrer';
+    }
+    function addSection(label, key, countKey) {
+      const section = node('section', 'search-category');
+      const title = node('h2');
+      const grid = node('div', 'grid');
+      section.append(title, grid);
+      searchContent.append(section);
+      view.studioSections.push({ label, key, countKey, section, title, grid });
+    }
+    if (view.type !== 'series') addSection('Filmes', 'films', 'filmCount');
+    if (marvel && view.type !== 'movie') addSection('Séries', 'series', 'seriesCount');
+    searchContent.append(view.empty, view.message, view.more);
+    if (view.timelineSource) searchContent.append(view.timelineSource);
   }
-  const count = data.filmCount;
-  const summary = (view.site || 'Todos os sites importados') + ' · ' + count.toLocaleString('pt-BR') + (count === 1 ? ' filme' : ' filmes');
+  const total = view.chronological ? data.timelineCount : data.filmCount + data.seriesCount;
+  const summary = (view.site || 'Todos os sites importados') + ' · ' + total.toLocaleString('pt-BR') +
+    (total === 1 ? ' título' : ' títulos') + (view.chronological ? ' na cronologia' : '');
   if (view.summary.textContent !== summary) view.summary.textContent = summary;
-  reconcileMovieCards(view.studioGrid, data.films);
+  if (view.timelineGrid) {
+    view.listOrder.setAttribute('aria-pressed', String(!view.chronological));
+    view.timelineOrder.setAttribute('aria-pressed', String(!!view.chronological));
+    reconcileMovieCards(view.timelineGrid, data.timeline || []);
+    view.timelineGrid.hidden = !view.chronological || !data.timeline?.length;
+    view.timelineSource.hidden = !view.chronological;
+  }
+  for (const part of view.studioSections) {
+    const label = part.label + ' · ' + data[part.countKey].toLocaleString('pt-BR');
+    if (part.title.textContent !== label) part.title.textContent = label;
+    reconcileMovieCards(part.grid, data[part.key]);
+    part.section.hidden = !data[part.key].length;
+  }
   showSearchMessage(view, data.studioStatus);
-  view.empty.hidden = !!data.films.length || !!data.studioStatus;
-  view.more.hidden = data.nextOffset >= count || view.limit >= 10000;
+  view.empty.hidden = !!total || !!data.studioStatus;
+  const hasMore = view.chronological ? data.timeline.length < data.timelineCount :
+    data.films.length < data.filmCount || data.series.length < data.seriesCount;
+  view.more.hidden = !hasMore || view.limit >= 10000;
   $('#status').textContent = 'Busca por estúdio usando dados do TMDB.';
 }
 

@@ -19,26 +19,31 @@ public partial class MainWindow
  }
  private CancellationTokenSource? organizedSearch;
  private readonly Dictionary<string, (DateTime Expires, TmdbClient.SearchAlias[] Aliases)> searchAliases = new(StringComparer.Ordinal);
- private readonly Dictionary<string, (DateTime Expires, LibrarySearch.StudioIndex Index)> studioSearchCache = [];
+ private readonly Dictionary<string, (DateTime Expires, LibrarySearch.StudioIndex Index, string Status)> studioSearchCache = [];
 
  private async Task<(LibrarySearch.StudioIndex Index, string Status)> FindStudioIndexAsync(string studio, CancellationToken token)
  {
     if (studioSearchCache.TryGetValue(studio, out var cached) && cached.Expires > DateTime.UtcNow)
-        return (cached.Index, "");
+        return (cached.Index, cached.Status);
     try
     {
         var credential = TmdbClient.ReadCredential();
-        if (credential.Length == 0) return (new([]), "Conecte o TMDB em Configurações para identificar os filmes deste estúdio.");
+        if (credential.Length == 0) return (new([]), "Conecte o TMDB em Configurações para identificar os títulos deste estúdio.");
         using var client = new TmdbClient(credential);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
-        limit.CancelAfter(TimeSpan.FromSeconds(16));
+        limit.CancelAfter(TimeSpan.FromSeconds(25));
         await Task.Delay(180, limit.Token);
-        var films = studio == "Marvel"
-            ? await client.StudioFilmsAsync("420|19551|11106|108634|2301|7505|213000|13252", [], limit.Token)
-            : await client.StudioFilmsAsync("429|9993|128064|184898|165407", [120794, 8537], limit.Token);
-        var index = await Task.Run(() => new LibrarySearch.StudioIndex(films), token);
-        studioSearchCache[studio] = (DateTime.UtcNow.AddHours(4), index);
-        return (index, "");
+        const string marvelCompanies = "420|19551|11106|108634|2301|7505|213000|13252|38679";
+        var catalog = studio == "Marvel"
+            ? await client.StudioTitlesAsync(marvelCompanies,
+                [735, 748, 556, 125574, 9744, 90306, 453993, 573436, 558216], [8867, 13995, 10658, 211387, 76535, 76122, 134758, 253980],
+                marvelCompanies + "|270421", 180547, limit.Token)
+            : await client.StudioTitlesAsync("429|9993|128064|184898|165407", [120794, 8537], [], null, null, limit.Token);
+        var index = !catalog.Complete && cached.Index != null ? cached.Index :
+            await Task.Run(() => new LibrarySearch.StudioIndex(catalog.Titles), token);
+        var status = catalog.Complete ? "" : "Algumas informações do TMDB estão indisponíveis. Os resultados podem estar incompletos.";
+        studioSearchCache[studio] = (DateTime.UtcNow.Add(catalog.Complete ? TimeSpan.FromHours(4) : TimeSpan.FromMinutes(1)), index, status);
+        return (index, status);
     }
     catch (Exception ex) when (!token.IsCancellationRequested &&
         ex is HttpRequestException or IOException or InvalidDataException or JsonException or UnauthorizedAccessException or
@@ -63,24 +68,25 @@ public partial class MainWindow
         var type = imports && command.MediaType is "movie" or "series" ? command.MediaType : "";
         var studio = !imports ? "" : normalized switch
         {
-            "marvel" or "marvel studios" or "marvel comics" or "filmes da marvel" => "Marvel",
+            "marvel" or "mcu" or "ucm" or "marvel studios" or "marvel comics" or "filmes da marvel" or "series da marvel" => "Marvel",
             "dc" or "dc studios" or "dc comics" or "filmes da dc" => "DC",
             _ => ""
         };
         var offset = studio.Length > 0 && int.TryParse(command.Id, out var start) ? Math.Clamp(start, 0, 1_000_000) : 0;
         var limit = studio.Length > 0 ? Math.Clamp(command.Limit ?? 60, 60, 10_000) : 60;
+        var chronological = studio == "Marvel" && command.Chronological;
         LibrarySearch.StudioIndex? studioIndex = null;
         var studioStatus = "";
         if (studio.Length > 0)
         {
-            if (type == "series") (studioIndex, studioStatus) = (new([]), "Selecione Filmes ou Filmes e séries no filtro de categoria.");
+            if (studio == "DC" && type == "series") (studioIndex, studioStatus) = (new([]), "Selecione Filmes ou Filmes e séries no filtro de categoria.");
             else (studioIndex, studioStatus) = await FindStudioIndexAsync(studio, token);
         }
         token.ThrowIfCancellationRequested();
         var revision = webRevision;
         var source = library.Movies.Select(LibrarySearch.Entry.Capture).ToArray();
         Task<LibrarySearch.Result> Find(TmdbClient.SearchAlias[] aliases) =>
-            Task.Run(() => LibrarySearch.Find(source, normalized, imports, site, type, aliases, token, studioIndex, offset, limit), token);
+            Task.Run(() => LibrarySearch.Find(source, normalized, imports, site, type, aliases, token, studioIndex, offset, limit, chronological), token);
         var found = await Find([]);
         var translated = false;
         if (studioIndex == null && !found.HasTitles && normalized.Length >= 4)
@@ -100,7 +106,7 @@ public partial class MainWindow
         var current = revision == webRevision ? null : library.Movies.ToHashSet();
         object[] Map(Movie[] movies) => movies.Where(movie => current == null || current.Contains(movie)).Select(WebMovie).ToArray();
         return new { query, films = Map(found.Films), series = Map(found.Series), episodes = Map(found.Episodes), found.People, found.Sites,
-            translated, studio, studioStatus, found.FilmCount, nextOffset = offset + found.Films.Length };
+            translated, studio, studioStatus, chronological, timeline = Map(found.Timeline), found.TimelineCount, found.FilmCount, found.SeriesCount };
     }
     finally
     {

@@ -45,6 +45,32 @@ internal static class InterfaceTests
   if (marvelMatches.Films.Single() != translated || marvelMatches.FilmCount != 1 ||
       dcMatches.Films.Single() != batman || seriesOnly.HasTitles || nextPage.HasTitles || nextPage.FilmCount != 1)
    throw new Exception("Busca por estúdio deve cruzar créditos, títulos e ano sem misturar sites, séries, homônimos ou continuações.");
+  var loki = new Movie { Title = "Loki 2ª Temporada (2023) Dublado", Year = "2023", Season = 2, SeriesTitle = "Loki", PortalId = "s2", SourceUrl = translated.SourceUrl };
+  var lokiEpisode = new Movie { Title = "Loki S01E01", Year = "2021", PortalId = "s1", SourceUrl = differentSite.SourceUrl };
+  var daredevil = new Movie { Title = "Demolidor (2015)", TmdbUrl = "https://www.themoviedb.org/tv/61889-demolidor/season/2", PortalId = "tv", SourceUrl = translated.SourceUrl };
+  var avengers = new Movie { Title = "Os Vingadores (2012) Dublado", PortalId = "av", SourceUrl = translated.SourceUrl };
+  var shield = new Movie { Title = "Agentes da SHIELD 5ª Temporada", SeriesTitle = "Agentes da SHIELD", Year = "2017", PortalId = "sh", SourceUrl = differentSite.SourceUrl };
+  var mixedMarvel = new LibrarySearch.StudioIndex([
+      new(24428, "Os Vingadores: The Avengers", "The Avengers", "2012"),
+      new(84958, "Loki", "Loki", "2021", "series"), new(61889, "Marvel - Demolidor", "Marvel's Daredevil", "2015", "series"),
+      new(1403, "Agentes da S.H.I.E.L.D. da Marvel", "Marvel's Agents of S.H.I.E.L.D.", "2013", "series")]);
+  var catalog = new[] { loki, lokiEpisode, daredevil, avengers, shield }.Select(LibrarySearch.Entry.Capture).ToArray();
+  var mixed = LibrarySearch.Find(catalog, "marvel", true, "", "", [], CancellationToken.None, mixedMarvel, filmLimit: 1);
+  var showsOnly = LibrarySearch.Find(catalog, "marvel", true, "catalogo.example.org", "series", [], CancellationToken.None, mixedMarvel);
+  if (mixed.Films.Single() != avengers || mixed.SeriesCount != 3 || mixed.Series.Length != 1 || mixed.FilmCount != 1 ||
+      !showsOnly.Series.ToHashSet().SetEquals([loki, daredevil]) || showsOnly.Films.Length != 0 || showsOnly.Episodes.Length != 0)
+   throw new Exception("A busca Marvel precisa contar séries únicas de todas as páginas e reconhecer temporadas de outros anos e títulos antigos.");
+  var captain = new Movie { Title = "Capitão América: O Primeiro Vingador (2011)", PortalId = "cap", SourceUrl = translated.SourceUrl };
+  var blade = new Movie { Title = "Blade (1998)", PortalId = "blade", SourceUrl = translated.SourceUrl };
+  var timelineIndex = new LibrarySearch.StudioIndex([new(1726, "Homem de Ferro", "Iron Man", "2008"),
+      new(1771, "Capitão América: O Primeiro Vingador", "Captain America: The First Avenger", "2011"),
+      new(36647, "Blade: O Caçador de Vampiros", "Blade", "1998"), new(84958, "Loki", "Loki", "2021", "series")]);
+  var timelineCatalog = new[] { translated, captain, loki, lokiEpisode, blade }.Select(LibrarySearch.Entry.Capture).ToArray();
+  var timeline = LibrarySearch.Find(timelineCatalog, "marvel", true, "", "", [], CancellationToken.None, timelineIndex, chronological: true);
+  var nextTimeline = LibrarySearch.Find(timelineCatalog, "marvel", true, "", "", [], CancellationToken.None, timelineIndex,
+      offset: 2, filmLimit: 1, chronological: true);
+  if (!timeline.Timeline.SequenceEqual([captain, translated, loki]) || timeline.TimelineCount != 3 || nextTimeline.Timeline.Single() != loki)
+   throw new Exception("A cronologia deve intercalar os filmes e séries importados em ordem do MCU e conservar o total ao paginar.");
   var spiderman = new Movie { Title = "Homem-Aranha 2 (2004)", OriginalTitle = "Spider-Man 2", PortalId = "x" };
   var duplicate = new Movie { Title = "Spider-Man 2", Year = "2004", PortalId = "y", PortalCoverUrl = "https://example.org/cover.jpg" };
   var remake = new Movie { Title = "Homem-Aranha 2 (2023)", PortalId = "z" };

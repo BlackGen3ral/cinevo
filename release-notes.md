@@ -1,3 +1,7 @@
+## Recursos adicionados
+
+- A opção Cronologia do MCU reúne filmes, séries e especiais importados em ordem da história.
+
 ## Correções
 
-- A busca mantém as capas, o foco e as páginas abertas durante as atualizações em segundo plano.
+- A busca por Marvel inclui séries e filmes clássicos, com totais por categoria e uma entrada por título.

@@ -204,3 +204,7 @@
 .hover-trailer iframe { position: absolute; top: 50%; left: 50%; width: 352px; height: 200px; border: 0; transform: translate(-50%, -50%) scale(var(--preview-scale, 1)); }
 @media (prefers-reduced-motion: reduce) { .hover-trailer { transition: none; } }
 #search-results .search-content > .button { margin-top: 18px; }
+.studio-order { margin-block: 16px 22px; }
+.studio-order button[aria-pressed=true] { background: var(--accent-soft, #56478c55); border-color: var(--accent); }
+.studio-reference { display: block; margin-top: 15px; }
+.studio-reference[hidden] { display: none; }

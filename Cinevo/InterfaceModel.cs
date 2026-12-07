@@ -28,7 +28,7 @@ internal static class LibrarySearch
 
         internal ImportedTitle Kind() => ImportedTitle.Describe(new Movie
         {
-            Title = Title, SeriesTitle = SeriesTitle, MediaType = MediaType, Season = Season, Episode = Episode, SourceUrl = Source
+            Title = Title, SeriesTitle = SeriesTitle, MediaType = MediaType, Season = Season, Episode = Episode, SourceUrl = Source, TmdbUrl = TmdbUrl
         });
 
         internal string Site => SiteName(Catalog.Length > 0 ? Catalog : Source);
@@ -76,36 +76,82 @@ internal static class LibrarySearch
         var keys = FilmKeys(films);
         return films.GroupBy(film => keys[film.Source.Movie]).Select(group => group.MaxBy(film => film.Priority).Source.Movie).ToArray();
     }
-    internal sealed record Result(Movie[] Films, Movie[] Series, Movie[] Episodes, string[] People, SiteCount[] Sites, int FilmCount)
+    internal sealed record Result(Movie[] Films, Movie[] Series, Movie[] Episodes, string[] People, SiteCount[] Sites,
+        int FilmCount, int SeriesCount, Movie[] Timeline, int TimelineCount)
     {
-        internal bool HasTitles => Films.Length > 0 || Series.Length > 0 || Episodes.Length > 0;
+        internal bool HasTitles => Films.Length > 0 || Series.Length > 0 || Episodes.Length > 0 || Timeline.Length > 0;
     }
 
-    internal sealed class StudioIndex(IEnumerable<TmdbClient.StudioFilm> films)
+    internal sealed class StudioIndex(IEnumerable<TmdbClient.StudioTitle> titles)
     {
-        private readonly HashSet<int> ids = films.Select(film => film.Id).ToHashSet();
-        private readonly ILookup<string, TmdbClient.StudioFilm> titles = films
-            .SelectMany(film => new[] { CoverService.Normalize(film.Title), CoverService.Normalize(film.OriginalTitle) }
-                .Where(title => title.Length > 0).Distinct().Select(title => (Title: title, Film: film)))
-            .ToLookup(row => row.Title, row => row.Film);
+        private readonly HashSet<(string Type, int Id)> ids = titles.Select(title => (title.MediaType, title.Id)).ToHashSet();
+        private readonly ILookup<(string Type, string Name), TmdbClient.StudioTitle> names = titles
+            .SelectMany(title => TitleKeys(title).Select(name => (Key: (title.MediaType, name), Title: title)))
+            .ToLookup(row => row.Key, row => row.Title);
 
-        internal int? Identify(Entry entry)
+        internal bool HasSeries => ids.Any(id => id.Type == "series");
+
+        internal int? Identify(Entry entry, ImportedTitle? series = null)
         {
+            var mediaType = series == null ? "movie" : "series";
             if ((TmdbClient.RouteFromUrl(entry.TmdbUrl) ?? TmdbClient.RouteFromUrl(entry.Source)) is { } route)
-                return route.StartsWith("movie/", StringComparison.Ordinal) && int.TryParse(route.AsSpan(6), out var id) && ids.Contains(id) ? id : null;
+            {
+                var parts = route.Split('/');
+                return parts[0] == (series == null ? "movie" : "tv") && int.TryParse(parts[1], out var id) && ids.Contains((mediaType, id))
+                    ? id : null;
+            }
+
+            if (series != null)
+            {
+                var parsedName = ImportedTitle.FilmKey(series.Series, "");
+                var year = entry.Year.Length == 4 ? entry.Year : parsedName?.Year ?? "";
+                var name = parsedName?.Title ?? series.Series;
+                var alternateSeasonYear = series.Season > 1 || series.Episode.HasValue;
+                return MatchTitle(name, year, mediaType, alternateSeasonYear) ??
+                    MatchTitle(entry.OriginalTitle ?? "", year, mediaType, alternateSeasonYear);
+            }
 
             var parsed = Scanner.Parse(entry.Title.Replace('/', ' ').Replace('\\', ' ') + ".mkv");
-            var year = entry.Year.Length == 4 ? entry.Year : parsed.Year;
-            return MatchTitle(entry.Title, year) ?? MatchTitle(entry.OriginalTitle ?? "", year) ??
-                (parsed.Title != entry.Title ? MatchTitle(parsed.Title, year) : null);
+            var filmYear = entry.Year.Length == 4 ? entry.Year : parsed.Year;
+            var filmName = ImportedTitle.FilmKey(entry.Title, filmYear)?.Title ?? parsed.Title;
+            var exact = MatchTitle(entry.Title, filmYear, mediaType) ?? MatchTitle(entry.OriginalTitle ?? "", filmYear, mediaType) ??
+                (filmName != entry.Title ? MatchTitle(filmName, filmYear, mediaType) : null);
+            if (exact.HasValue) return exact;
+            var alternate = TmdbClient.TitleWithoutFranchiseNumber(parsed.Title);
+            return alternate != parsed.Title ? MatchTitle(alternate, filmYear, mediaType) : null;
         }
 
-        private int? MatchTitle(string title, string year)
+        private static IEnumerable<string> TitleKeys(TmdbClient.StudioTitle title)
         {
-            if (title.Length == 0) return null;
-            var candidates = titles[CoverService.Normalize(title)].Where(film => year.Length == 0 || film.Year == year)
-                .Select(film => film.Id).Distinct().Take(2).ToArray();
-            return candidates.Length == 1 ? candidates[0] : null;
+            yield return StudioName(title.Title);
+            var original = StudioName(title.OriginalTitle);
+            yield return original;
+            var separator = title.Title.IndexOf(':');
+            if (separator > 0 && original.Length > 0 && StudioName(title.Title[(separator + 1)..]) == original)
+                yield return StudioName(title.Title[..separator]);
+        }
+
+        private static string StudioName(string title)
+        {
+            var name = CoverService.Normalize(title).Replace("s h i e l d", "shield", StringComparison.Ordinal);
+            if (name.StartsWith("marvel s ", StringComparison.Ordinal)) name = name[9..];
+            else if (name.StartsWith("marvel ", StringComparison.Ordinal)) name = name[7..];
+            if (name.EndsWith(" da marvel", StringComparison.Ordinal)) name = name[..^10];
+            var space = name.IndexOf(' ');
+            return space > 0 && name[..space] is "o" or "a" or "os" or "as" or "the" ? name[(space + 1)..] : name;
+        }
+
+        private int? MatchTitle(string title, string year, string type, bool allowOtherYear = false)
+        {
+            var name = StudioName(title);
+            if (name.Length == 0) return null;
+            var candidates = names[(type, name)];
+            var matching = candidates.Where(candidate => year.Length == 0 || candidate.Year == year)
+                .Select(candidate => candidate.Id).Distinct().Take(2).ToArray();
+            if (matching.Length == 1) return matching[0];
+            if (!allowOtherYear || matching.Length > 0) return null;
+            var alternatives = candidates.Select(candidate => candidate.Id).Distinct().Take(2).ToArray();
+            return alternatives.Length == 1 ? alternatives[0] : null;
         }
     }
 
@@ -146,12 +192,14 @@ internal static class LibrarySearch
     }
 
     internal static Result Find(Entry[] source, string normalizedQuery, bool imports, string site, string type,
-        IReadOnlyList<TmdbClient.SearchAlias> aliases, CancellationToken token, StudioIndex? studio = null, int offset = 0, int filmLimit = 60)
+        IReadOnlyList<TmdbClient.SearchAlias> aliases, CancellationToken token, StudioIndex? studio = null, int offset = 0, int filmLimit = 60,
+        bool chronological = false)
     {
         var sites = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var translated = aliases.Select(alias => (Name: CoverService.Normalize(alias.Title), Alias: alias)).ToArray();
         var matches = new List<(Entry Entry, ImportedTitle Kind, int Rank, int? TmdbId)>();
         var people = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var matchStudioSeries = studio?.HasSeries == true && type != "movie";
         foreach (var entry in source)
         {
             token.ThrowIfCancellationRequested();
@@ -164,9 +212,12 @@ internal static class LibrarySearch
             }
             if (studio != null)
             {
-                if (type == "series" || studio.Identify(entry) is not int filmId) continue;
-                var film = entry.Kind();
-                if (film.Type == "movie") matches.Add((entry, film, 0, filmId));
+                var filmId = type == "series" ? null : studio.Identify(entry);
+                if (filmId == null && !matchStudioSeries) continue;
+                var titleKind = entry.Kind();
+                if (titleKind.Type == "movie" && filmId.HasValue) matches.Add((entry, titleKind, 0, filmId));
+                if (titleKind.Type == "series" && matchStudioSeries && studio.Identify(entry, titleKind) is int showId)
+                    matches.Add((entry, titleKind, 0, showId));
                 continue;
             }
             var title = CoverService.Normalize(entry.Title);
@@ -204,10 +255,21 @@ internal static class LibrarySearch
         var filmMatches = ordered.Where(match => match.Kind.Type != "series");
         var films = imports ? UniqueFilms(filmMatches.Select(match => FilmEntry.Capture(match.Entry, match.TmdbId)).ToArray()) :
             filmMatches.Select(match => match.Entry.Movie).ToArray();
+        var shows = studio == null
+            ? tv.DistinctBy(match => CoverService.Normalize(match.Kind.Series)).Select(match => match.Entry.Movie).ToArray()
+            : tv.GroupBy(match => match.TmdbId).Select(group => group.MaxBy(match =>
+                (match.Kind.Episode == null, match.Entry.ImportPriority, -(match.Kind.Season ?? 0))).Entry.Movie).ToArray();
+        Movie[] timeline = [];
+        if (chronological)
+        {
+            var positions = matches.ToDictionary(match => match.Entry.Movie, match => MarvelTimeline.Position(match.Kind.Type, match.TmdbId));
+            timeline = films.Concat(shows).Where(movie => positions[movie].HasValue).OrderBy(movie => positions[movie]).ToArray();
+        }
         return new(
-            films.Skip(offset).Take(filmLimit).ToArray(),
-            tv.DistinctBy(match => CoverService.Normalize(match.Kind.Series)).Take(60).Select(match => match.Entry.Movie).ToArray(),
-            tv.Where(match => match.Kind.Episode != null).Take(60).Select(match => match.Entry.Movie).ToArray(),
-            people.ToArray(), sites.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase).Select(pair => new SiteCount(pair.Key, pair.Value)).ToArray(), films.Length);
+            chronological ? [] : films.Skip(offset).Take(filmLimit).ToArray(),
+            chronological ? [] : shows.Skip(studio == null ? 0 : offset).Take(studio == null ? 60 : filmLimit).ToArray(),
+            studio == null ? tv.Where(match => match.Kind.Episode != null).Take(60).Select(match => match.Entry.Movie).ToArray() : [],
+            people.ToArray(), sites.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase).Select(pair => new SiteCount(pair.Key, pair.Value)).ToArray(), films.Length, shows.Length,
+            timeline.Skip(offset).Take(filmLimit).ToArray(), timeline.Length);
     }
 }
