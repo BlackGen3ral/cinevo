@@ -100,7 +100,7 @@ function captureLibraryAddition(id, trigger) {
   const artwork = detail ? $('.detail-artwork') : card?.querySelector('.poster');
   const image = artwork?.querySelector('img');
   return {
-    title: (detail ? $('#detail-title')?.textContent : card?.querySelector('.poster-button')?.title) || '',
+    title: (detail ? $('#detail-title')?.textContent : card?.querySelector('.poster-button')?.dataset.title) || '',
     rect: artwork?.getBoundingClientRect(),
     image: image?.complete && image.naturalWidth > 0 ? image.cloneNode(false) : null
   };
@@ -361,6 +361,7 @@ function movieCard(movie, resume = false) {
   const open = node('button', 'poster-button');
   open.type = 'button';
   open.title = movie.title;
+  open.dataset.title = movie.title;
   open.onclick = resume && movie.canPlay ? () => send('play', movie.id, open) :
     () => openWithCover(movie,open.querySelector('img'));
   open.oncontextmenu = event => openCoverMenu(event, movie, open);

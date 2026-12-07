@@ -2,16 +2,18 @@
   let apiPromise;
   let stopActivePlayer;
   let stopHover;
+  let connectedForPreview = false;
   const trailerActions = new WeakMap();
   const hoverTrailers = new Map();
-  const hoverDelay = 650;
+  const previewSegments = new Map();
+  const hoverDelay = 130;
 
   function videoIds(values) {
     if (!Array.isArray(values)) return [];
     return [...new Set(values.filter(id => typeof id === 'string' && /^[A-Za-z0-9_-]{11}$/.test(id)))].slice(0, 6);
   }
 
-  function trailerFrame(movie, id, preview = false) {
+  function trailerFrame(movie, id, preview = false, start = 0) {
     const frame = node('iframe');
     frame.title = (preview ? 'Prévia de ' : 'Trailer de ') + movie.title;
     frame.allow = preview ? 'autoplay; encrypted-media' : 'autoplay; encrypted-media; fullscreen; picture-in-picture';
@@ -21,7 +23,8 @@
     const url = new URL('https://www.youtube-nocookie.com/embed/' + id);
     url.search = new URLSearchParams({
       enablejsapi: '1', origin: location.origin, playsinline: '1', rel: '0', autoplay: '0', mute: '1',
-      ...(preview ? { controls: '0', disablekb: '1', fs: '0' } : {})
+      ...(preview ? { controls: '0', disablekb: '1', fs: '0' } : {}),
+      ...(start ? { start: String(Math.floor(start)) } : {})
     });
     frame.src = url.href;
     return frame;
@@ -282,16 +285,19 @@
     const cached = hoverTrailers.get(key);
     if (cached?.expires > Date.now()) return cached.lookup;
     if (movie.tmdbConfigured === false) return Promise.resolve([]);
-    const lookup = transferAction('movie-trailer-preview', movie.id).then(videoIds).catch(() => []);
+    const lookup = transferAction('movie-trailer-preview', movie.id).then(videoIds).catch(() => {
+      if (hoverTrailers.get(key)?.lookup === lookup) hoverTrailers.delete(key);
+      return [];
+    });
     return storeHoverTrailers(movie, lookup);
   }
 
-  function trailerSegments(duration) {
+  function trailerSegments(duration, startHint = 0) {
     if (duration < 28) {
       const start = Math.min(3, Math.max(0, duration - 15));
       return [[start, Math.min(duration, start + 15)]];
     }
-    const first = Math.round(duration * .28);
+    const first = startHint ? Math.min(startHint, Math.floor(duration) - 18) : Math.round(duration * .28);
     const second = Math.max(first + 9, Math.round(duration * .55));
     return [[first, first + 8], [second, Math.min(second + 7, duration - 2)]];
   }
@@ -300,7 +306,18 @@
     let stop;
     art.addEventListener('pointerenter', event => {
       if (event.pointerType !== 'mouse' || art.clientWidth < 110 || document.hidden || document.querySelector('dialog[open]')) return;
+      if (movie.tmdbConfigured === false && !movie.customTrailer && !hoverTrailers.has(movieDetailKey(movie))) return;
       stopHover?.();
+      if (!connectedForPreview) {
+        connectedForPreview = true;
+        for (const origin of ['https://www.youtube.com', 'https://www.youtube-nocookie.com']) {
+          const link = node('link');
+          link.rel = 'preconnect';
+          link.href = origin;
+          document.head.append(link);
+        }
+        youtubeApi().catch(() => {});
+      }
       stop = beginHover(art, movie);
     });
     art.addEventListener('pointerleave', () => stop?.());
@@ -308,7 +325,9 @@
   }
 
   function beginHover(art, movie) {
-    let stage, film, frame, timeout, tick;
+    let stage, screen, status, progress, film, frame, timeout, tick;
+    const posterButton = art.closest('.poster-button');
+    let posterTooltip;
     let stopped = false;
     const active = () => art.isConnected && art.matches(':hover') && !document.hidden && !document.querySelector('dialog[open]');
     const observer = new MutationObserver(() => { if (!active()) stop(); });
@@ -330,7 +349,7 @@
       const previous = film;
       film = frame = null;
       try { previous?.destroy(); } catch {}
-      stage?.replaceChildren();
+      screen?.replaceChildren();
       stage?.classList.remove('is-playing');
     }
 
@@ -340,6 +359,7 @@
       clearTimeout(dwell);
       clearFilm();
       stage?.remove();
+      if (posterTooltip && posterButton && !posterButton.title) posterButton.title = posterTooltip;
       observer.disconnect();
       visible.disconnect();
       window.removeEventListener('blur', stop);
@@ -349,67 +369,109 @@
 
     async function start() {
       if (!active()) return stop();
-      const ids = await lookupHoverTrailers(movie);
-      if (stopped || !active() || !ids.length) return stop();
+      if (posterButton?.title) {
+        posterTooltip = posterButton.title;
+        posterButton.title = '';
+      }
+      const scale = Math.min(1, (art.clientWidth - 20) / 352);
+      stage = node('span', 'hover-trailer');
+      stage.setAttribute('aria-hidden', 'true');
+      stage.style.setProperty('--preview-scale', scale);
+      stage.style.setProperty('--preview-width', (352 * scale) + 'px');
+      stage.style.setProperty('--preview-height', (200 * scale) + 'px');
+      const panel = node('span', 'hover-trailer-panel');
+      screen = node('span', 'hover-trailer-screen');
+      status = node('span', 'hover-trailer-label', 'Preparando trailer…');
+      progress = node('span', 'hover-trailer-progress');
+      panel.append(screen, status, progress);
+      stage.append(panel);
+      art.append(stage);
+      const api = youtubeApi().catch(() => null);
       try {
-        const YT = await youtubeApi();
-        if (stopped || !active()) return stop();
-        stage = node('span', 'hover-trailer');
-        stage.setAttribute('aria-hidden', 'true');
-        stage.style.setProperty('--preview-scale', Math.min(1, art.clientWidth / 352));
-        art.append(stage);
-        load(YT, ids.slice(0, 3), 0);
+        const ids = await lookupHoverTrailers(movie);
+        if (stopped || !active() || !ids.length) return stop();
+        await load(api, ids.slice(0, 3), 0);
       } catch {
         stop();
       }
     }
 
-    function load(YT, ids, index) {
+    async function load(api, ids, index) {
       clearFilm();
-      const currentFrame = frame = trailerFrame(movie, ids[index], true);
-      stage.append(frame);
+      const id = ids[index];
+      let segments = previewSegments.get(id);
+      let startHint = segments?.[0][0] ?? 16;
+      const currentFrame = frame = trailerFrame(movie, id, true, startHint);
+      screen.append(frame);
       const current = () => !stopped && frame === currentFrame && active();
-      let segments, segment = 0;
+      let segment = 0;
+      status.textContent = 'Preparando trailer…';
+      progress.style.setProperty('--preview-progress', '0%');
       timeout = setTimeout(stop, 28_000);
-      film = new YT.Player(frame, { events: {
-        onReady({ target }) {
-          if (!current()) return;
-          target.mute();
-          target.playVideo();
-        },
-        onError({ data }) {
-          if (!current()) return;
-          if ([100, 101, 150].includes(data) && index + 1 < ids.length) load(YT, ids, index + 1);
-          else stop();
-        },
-        onAutoplayBlocked() {
-          if (current()) stop();
-        },
-        onStateChange({ data, target }) {
-          if (!current()) return;
-          if (data === 0) return stop();
-          if (data !== 1 || tick) return;
-          tick = setInterval(() => {
-            if (!current()) return stop();
-            const duration = target.getDuration();
-            if (!Number.isFinite(duration) || duration <= 0) return;
-            if (!segments) {
-              segments = trailerSegments(duration);
-              if (segments[0][0]) target.seekTo(segments[0][0], true);
+      const YT = await api;
+      if (!current()) return;
+      if (!YT?.Player) return stop();
+      try {
+        film = new YT.Player(currentFrame, { events: {
+          onReady({ target }) {
+            if (!current()) return;
+            target.mute();
+            target.playVideo();
+          },
+          onError({ data }) {
+            if (!current()) return;
+            if ([100, 101, 150].includes(data) && index + 1 < ids.length) load(api, ids, index + 1);
+            else stop();
+          },
+          onAutoplayBlocked() {
+            if (current()) stop();
+          },
+          onStateChange({ data, target }) {
+            if (!current()) return;
+            if (data === 0) {
+              if (segments || !startHint) return stop();
+              startHint = 0;
+              target.loadVideoById({ videoId: id, startSeconds: 0 });
+              return;
             }
-            const [start, end] = segments[segment];
-            const position = target.getCurrentTime();
-            if (position < start - .35) return;
-            if (position >= end) {
-              segment++;
-              if (segment === segments.length) stop();
-              else target.seekTo(segments[segment][0], true);
-            } else {
-              stage.classList.add('is-playing');
+            if (data !== 1 || tick) return;
+            function update() {
+              if (!current()) return stop();
+              const position = target.getCurrentTime();
+              if (!segments) {
+                const duration = target.getDuration();
+                if (!Number.isFinite(duration) || duration <= 0) return;
+              segments = trailerSegments(duration, startHint);
+                if (previewSegments.size >= 100) previewSegments.delete(previewSegments.keys().next().value);
+                previewSegments.set(id, segments);
+              if (segments[0][0] !== startHint) {
+                  target.seekTo(segments[0][0], true);
+                  return;
+                }
+              }
+              const [start, end] = segments[segment];
+              if (position < start - .35) return;
+              if (position >= end) {
+                segment++;
+                if (segment === segments.length) stop();
+                else target.seekTo(segments[segment][0], true);
+              } else {
+                if (!stage.classList.contains('is-playing')) {
+                  status.textContent = 'Prévia sem som';
+                  stage.classList.add('is-playing');
+                }
+                const total = segments.reduce((length, [from, to]) => length + to - from, 0);
+                const elapsed = (segment ? segments[0][1] - segments[0][0] : 0) + Math.max(0, position - start);
+                progress.style.setProperty('--preview-progress', (100 * elapsed / total) + '%');
+              }
             }
-          }, 180);
-        }
-      } });
+            tick = setInterval(update, 120);
+            update();
+          }
+        } });
+      } catch {
+        stop();
+      }
     }
 
     return stop;
