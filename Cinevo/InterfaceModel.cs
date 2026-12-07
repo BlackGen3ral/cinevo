@@ -146,7 +146,7 @@ internal static class LibrarySearch
     }
 
     internal static Result Find(Entry[] source, string normalizedQuery, bool imports, string site, string type,
-        IReadOnlyList<TmdbClient.SearchAlias> aliases, CancellationToken token, StudioIndex? studio = null, int offset = 0)
+        IReadOnlyList<TmdbClient.SearchAlias> aliases, CancellationToken token, StudioIndex? studio = null, int offset = 0, int filmLimit = 60)
     {
         var sites = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var translated = aliases.Select(alias => (Name: CoverService.Normalize(alias.Title), Alias: alias)).ToArray();
@@ -205,7 +205,7 @@ internal static class LibrarySearch
         var films = imports ? UniqueFilms(filmMatches.Select(match => FilmEntry.Capture(match.Entry, match.TmdbId)).ToArray()) :
             filmMatches.Select(match => match.Entry.Movie).ToArray();
         return new(
-            films.Skip(offset).Take(60).ToArray(),
+            films.Skip(offset).Take(filmLimit).ToArray(),
             tv.DistinctBy(match => CoverService.Normalize(match.Kind.Series)).Take(60).Select(match => match.Entry.Movie).ToArray(),
             tv.Where(match => match.Kind.Episode != null).Take(60).Select(match => match.Entry.Movie).ToArray(),
             people.ToArray(), sites.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase).Select(pair => new SiteCount(pair.Key, pair.Value)).ToArray(), films.Length);

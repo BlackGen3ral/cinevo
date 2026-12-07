@@ -165,4 +165,4 @@ internal sealed class LocalWeb(Func<string, string, int, int, string?, string?, 
 }
 
 internal sealed record WebAction(string Name, string? Id, string? Address, bool Continuation, string? DownloadFolder = null,
-    string? ImportRoot = null, string? Section = null, string? Site = null, string? MediaType = null);
+    string? ImportRoot = null, string? Section = null, string? Site = null, string? MediaType = null, int? Limit = null);

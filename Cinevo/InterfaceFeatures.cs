@@ -68,6 +68,7 @@ public partial class MainWindow
             _ => ""
         };
         var offset = studio.Length > 0 && int.TryParse(command.Id, out var start) ? Math.Clamp(start, 0, 1_000_000) : 0;
+        var limit = studio.Length > 0 ? Math.Clamp(command.Limit ?? 60, 60, 10_000) : 60;
         LibrarySearch.StudioIndex? studioIndex = null;
         var studioStatus = "";
         if (studio.Length > 0)
@@ -79,7 +80,7 @@ public partial class MainWindow
         var revision = webRevision;
         var source = library.Movies.Select(LibrarySearch.Entry.Capture).ToArray();
         Task<LibrarySearch.Result> Find(TmdbClient.SearchAlias[] aliases) =>
-            Task.Run(() => LibrarySearch.Find(source, normalized, imports, site, type, aliases, token, studioIndex, offset), token);
+            Task.Run(() => LibrarySearch.Find(source, normalized, imports, site, type, aliases, token, studioIndex, offset, limit), token);
         var found = await Find([]);
         var translated = false;
         if (studioIndex == null && !found.HasTitles && normalized.Length >= 4)

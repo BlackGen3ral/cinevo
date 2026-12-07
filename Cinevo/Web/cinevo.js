@@ -572,13 +572,18 @@ function renderShelf(id, title, movies, rail, index) {
   const rows = $('#rows');
   if (rows.children[index] !== section) rows.insertBefore(section, rows.children[index] || null);
   const cards = section.lastElementChild;
+  reconcileMovieCards(cards, movies, id === 'returning');
+  if (rail) requestAnimationFrame(() => updateShelfControls(cards));
+}
+
+function reconcileMovieCards(cards, movies, resume = false) {
   const previous = new Map(Array.from(cards.children, card => [card.dataset.movie, card]));
   movies.forEach((movie, position) => {
     const key = JSON.stringify(movie);
     const old = previous.get(movie.id);
     let card = old;
     if (old?.dataset.signature !== key) {
-      card = movieCard(movie, id === 'returning');
+      card = movieCard(movie, resume);
       card.dataset.signature = key;
       const oldImage = old?.querySelector('img');
       const newImage = card.querySelector('img');
@@ -586,7 +591,10 @@ function renderShelf(id, title, movies, rail, index) {
         imageObserver.unobserve(newImage);
         newImage.replaceWith(oldImage);
       }
+      if (oldImage) imageObserver.unobserve(oldImage);
+      const focused = old?.contains(document.activeElement);
       old?.replaceWith(card);
+      if (focused) card.querySelector('.poster-button')?.focus({ preventScroll: true });
     }
     if (cards.children[position] !== card) cards.insertBefore(card, cards.children[position] || null);
     previous.delete(movie.id);
@@ -596,7 +604,6 @@ function renderShelf(id, title, movies, rail, index) {
     if (image) imageObserver.unobserve(image);
     old.remove();
   }
-  if (rail) requestAnimationFrame(() => updateShelfControls(cards));
 }
 
 function render(data) {
