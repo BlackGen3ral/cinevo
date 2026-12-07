@@ -652,6 +652,13 @@ public partial class MainWindow
         {
             case "add-to-library": AddImportedMovie(movie); return;
             case "remove-movie": RemoveFromLibrary(movie); return;
+            case "open-video-folder":
+                var folder = movie.HasLocalFile && Path.IsPathFullyQualified(movie.Path)
+                    ? Path.GetDirectoryName(movie.Path) : null;
+                if (folder == null || !Directory.Exists(folder))
+                    throw new InvalidDataException("A pasta do vídeo não está mais disponível.");
+                using (Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true })) { }
+                return;
             case "favorite": movie.Favorite = !movie.Favorite; break;
             case "watched": movie.Watched = !movie.Watched; break;
             default: throw new InvalidDataException("Ação desconhecida.");

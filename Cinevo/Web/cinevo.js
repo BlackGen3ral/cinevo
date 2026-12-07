@@ -307,6 +307,8 @@ function openCoverMenu(event, movie, posterButton, recentDownload) {
   addAction(movie.watched ? 'Marcar como não assistido' : 'Marcar como assistido', 'info', () => send('watched', movie.id));
   addAction('Editar detalhes e capa', 'info', () => send('details', movie.id));
   addAction('Mais informações', 'info', () => showDetails(movie, true));
+  if (movie.hasLocalFile) addAction('Abrir pasta do vídeo', 'folder', () => send('open-video-folder', movie.id));
+  if (!movie.importedOnly) addAction('Remover da biblioteca', 'close', () => confirmLibraryRemoval(movie));
   if (recentDownload && movie.hasLocalFile) {
     addAction('Mover para outra pasta', 'library', () => manageDownloadedFile(movie, true));
     addAction('Enviar à Lixeira', 'close', () => manageDownloadedFile(movie, false));
@@ -826,12 +828,7 @@ function showDetails(movie, episode = false) {
   tools.append(favorite, command(movie.watched ? 'Marcar como não assistido' : 'Marcar como assistido', 'secondary', 'watched', movie.id), edit);
   if (!movie.importedOnly) tools.append(button('Remover da biblioteca', 'secondary', () => {
     $('#details').close();
-    confirmRemoval('Remover da biblioteca?', movie.title + (movie.isOnline
-      ? ' volta para Filmes importados. Os arquivos do PC são preservados.'
-      : ' sai da biblioteca, e o arquivo continua no PC.'), async () => {
-      await transferAction('remove-movie', movie.id);
-      await refresh(false, true);
-    });
+    confirmLibraryRemoval(movie);
   }));
   const trailer = isSameMovie && panel.querySelector('.detail-trailer') || node('section', 'detail-trailer');
   const credits = node('section', 'tmdb-credits');
@@ -1058,6 +1055,15 @@ function changeSection(section) {
 }
 
 let removeAction;
+function confirmLibraryRemoval(movie) {
+  confirmRemoval('Remover da biblioteca?', movie.title + (movie.isOnline
+    ? ' volta para Filmes importados. Os arquivos do PC são preservados.'
+    : ' sai da biblioteca, e o arquivo continua no PC.'), async () => {
+    await transferAction('remove-movie', movie.id);
+    await refresh(false, true);
+  });
+}
+
 function confirmRemoval(title, description, action, label = 'Remover') {
   $('#remove-title').textContent = title;
   $('#remove-description').textContent = description;

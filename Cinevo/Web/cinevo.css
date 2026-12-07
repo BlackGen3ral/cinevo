@@ -36,6 +36,7 @@ button:disabled { cursor: default; opacity: .58 }
 .skip-link:focus { transform: none }
 [data-icon]::before { font: normal 16px/1 "Segoe Fluent Icons", "Segoe MDL2 Assets"; flex: none }
 [data-icon="library"]::before { content: "\e8f1" / "" }
+[data-icon="folder"]::before { content: "\e8b7" / "" }
 [data-icon="catalog"]::before { content: "\e8a5" / "" }
 [data-icon="favorite"]::before { content: "\e734" / "" }
 [data-icon="download"]::before { content: "\e896" / "" }
