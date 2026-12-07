@@ -1,3 +1,4 @@
-## Correções
+## Recursos adicionados
 
-- A capa fica visível enquanto o trailer é preparado. A janela ampliada só aparece quando o vídeo começa e a tentativa encerra se o player demorar a responder.
+- Clique na imagem do vídeo para ocultar ou mostrar os controles.
+- Em Recém-baixados, mova o vídeo para outra pasta ou envie-o à Lixeira.

@@ -610,6 +610,12 @@ public partial class MainWindow
             if (!await titlesReady.Task) throw new InvalidDataException("A importação foi salva no portal. Sincronize novamente para ver os títulos.");
             return null;
         }
+        if (command.Name is "move-downloaded-file" or "recycle-downloaded-file")
+        {
+            if (command.Id == null || !webMovies.TryGetValue(command.Id, out var downloaded) || !library.Movies.Contains(downloaded))
+                throw new InvalidDataException("O título não está mais disponível.");
+            return await ManageDownloadedFileAsync(downloaded, command.Name == "move-downloaded-file");
+        }
         if (command.Name == "link-local-video")
         {
             if (command.Id == null || !webMovies.TryGetValue(command.Id, out var selected) || !library.Movies.Contains(selected))

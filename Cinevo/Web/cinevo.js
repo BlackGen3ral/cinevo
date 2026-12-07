@@ -368,7 +368,7 @@ function resumeOverlay(movie, control, title) {
   return overlay;
 }
 
-function movieCard(movie, resume = false) {
+function movieCard(movie, resume = false, recentDownload = false) {
   const hasProgress = !movie.watched && movie.resumeMilliseconds >= 1000;
   resume = resume && hasProgress;
   const imported = state.section === 'imports';
@@ -415,6 +415,22 @@ function movieCard(movie, resume = false) {
     play.dataset.icon = 'play';
     play.setAttribute('aria-label', 'Assistir ' + movie.title);
     card.append(play);
+  }
+  if (recentDownload && movie.hasLocalFile) {
+    const actions = node('div', 'recent-file-actions');
+    const manage = (move) => {
+      const shared = 'Se o vídeo estiver na fila do Cinevo, a transferência concluída será retirada da fila.';
+      confirmRemoval(move ? 'Mover vídeo?' : 'Enviar vídeo à Lixeira?',
+        (move ? movie.title + ' vai para a pasta que você escolher. ' : 'O arquivo de ' + movie.title + ' vai para a Lixeira do Windows. ') + shared,
+        async () => {
+          const result = await transferAction(move ? 'move-downloaded-file' : 'recycle-downloaded-file', movie.id);
+          if (!result?.changed) return;
+          await refresh(false, true);
+          $('#status').textContent = move ? 'Vídeo movido. A biblioteca já usa a nova pasta.' : 'Vídeo enviado à Lixeira.';
+        }, move ? 'Escolher pasta' : 'Enviar à Lixeira');
+    };
+    actions.append(button('Mover', 'secondary', () => manage(true)), button('Remover', 'secondary', () => manage(false)));
+    card.append(actions);
   }
   return card;
 }
@@ -589,18 +605,18 @@ function renderShelf(id, title, movies, rail, index) {
   const rows = $('#rows');
   if (rows.children[index] !== section) rows.insertBefore(section, rows.children[index] || null);
   const cards = section.lastElementChild;
-  reconcileMovieCards(cards, movies, id === 'returning');
+  reconcileMovieCards(cards, movies, id === 'returning', id === 'recent-downloads');
   if (rail) requestAnimationFrame(() => updateShelfControls(cards));
 }
 
-function reconcileMovieCards(cards, movies, resume = false) {
+function reconcileMovieCards(cards, movies, resume = false, recentDownload = false) {
   const previous = new Map(Array.from(cards.children, card => [card.dataset.movie, card]));
   movies.forEach((movie, position) => {
     const key = JSON.stringify(movie);
     const old = previous.get(movie.id);
     let card = old;
     if (old?.dataset.signature !== key) {
-      card = movieCard(movie, resume);
+      card = movieCard(movie, resume, recentDownload);
       card.dataset.signature = key;
       const oldImage = old?.querySelector('img');
       const newImage = card.querySelector('img');
@@ -1042,10 +1058,11 @@ function changeSection(section) {
 }
 
 let removeAction;
-function confirmRemoval(title, description, action) {
+function confirmRemoval(title, description, action, label = 'Remover') {
   $('#remove-title').textContent = title;
   $('#remove-description').textContent = description;
   $('#remove-status').textContent = '';
+  $('#confirm-remove').textContent = label;
   removeAction = action;
   $('#remove-dialog').showModal();
 }

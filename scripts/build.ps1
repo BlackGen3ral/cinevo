@@ -1,4 +1,4 @@
-param([string]$Version = '0.1.79-beta.80', [string]$InnoCompiler = '')
+param([string]$Version = '0.1.80-beta.81', [string]$InnoCompiler = '')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 Push-Location $root

@@ -22,7 +22,7 @@
     dialog.setAttribute('aria-labelledby', 'desktop-player-title');
     const shell = node('div', 'desktop-player-shell');
     const canvas = node('canvas', 'desktop-video');
-    canvas.setAttribute('aria-label', 'Imagem do vídeo');
+    canvas.setAttribute('aria-label', 'Imagem do vídeo. Clique ou pressione Enter para mostrar ou ocultar os controles.');
     canvas.tabIndex = 0;
     const screen = node('div', 'desktop-screen');
     screen.append(canvas);
@@ -109,7 +109,7 @@
     const forward = button('+10 s', 'secondary', () => seek(10000));
     rewind.setAttribute('aria-label', 'Voltar 10 segundos');
     forward.setAttribute('aria-label', 'Avançar 10 segundos');
-    const centerPlay = button('Continuar', 'primary desktop-center-play', () => run('player-toggle'));
+    const centerPlay = button('Continuar', 'primary desktop-center-play', () => run('player-toggle', undefined, true));
     centerPlay.hidden = true;
     centerPlay.dataset.icon = 'play';
     screen.append(centerPlay);
@@ -279,11 +279,12 @@
       }
     }
 
-    async function run(action, value) {
+    async function run(action, value, hideOnSuccess = false) {
       if (stopped || pending) return;
       pending = true;
       sequence++;
       const toggling = action === 'player-toggle';
+      let success = false;
       try {
         if (toggling && info.state === 6) cancelledNext = false;
         if (toggling && [3, 4].includes(transportChange?.target ?? info.state)) {
@@ -295,6 +296,7 @@
           value = String(pause);
         }
         update(await transferAction(action, session, value));
+        success = true;
         if (action === 'player-delay') showMessage('Ajuste de legenda salvo.');
       } catch (error) {
         if (toggling) {
@@ -305,7 +307,8 @@
       } finally {
         pending = false;
         if (toggling) scheduleStatus(0);
-        reveal();
+        if (hideOnSuccess && success) hideControls();
+        else reveal();
       }
     }
 
@@ -324,7 +327,7 @@
     timeline.onchange = () => { scrubbing = false; run('player-seek', timeline.value); };
     settings.ontoggle = () => {
       if (settings.open) update(info);
-      reveal();
+      if (settings.open || !dialog.classList.contains('controls-hidden')) reveal();
     };
 
     function clearPreview() {
@@ -373,6 +376,18 @@
       }, 3200);
       return wasHidden;
     }
+    function hideControls() {
+      clearTimeout(hideTimer);
+      if (settings.open) settings.open = false;
+      clearPreview();
+      canvas.focus({ preventScroll: true });
+      clearTimeout(hideTimer);
+      dialog.classList.add('controls-hidden');
+    }
+    function toggleControls() {
+      if (dialog.classList.contains('controls-hidden')) reveal();
+      else hideControls();
+    }
     function fullscreenChanged() {
       const expanded = document.fullscreenElement === shell;
       full.textContent = full.title = expanded ? 'Sair da tela cheia' : 'Tela cheia';
@@ -381,7 +396,7 @@
     }
     dialog.addEventListener('pointermove', reveal);
     dialog.addEventListener('focusin', reveal);
-    screen.onclick = event => { if (event.target === canvas || event.target === screen) run('player-toggle'); };
+    screen.onclick = event => { if (event.target === canvas || event.target === screen) toggleControls(); };
     dialog.addEventListener('cancel', event => {
       event.preventDefault();
       if (settings.open) { settings.open = false; settingsToggle.focus({ preventScroll: true }); }
@@ -389,6 +404,11 @@
       else dialog.close();
     });
     dialog.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && event.target === canvas) {
+        event.preventDefault();
+        if (!event.repeat) toggleControls();
+        return;
+      }
       reveal();
       if (event.target.matches('input, select, button, summary')) return;
       if (event.code === 'Space') { event.preventDefault(); run('player-toggle'); }

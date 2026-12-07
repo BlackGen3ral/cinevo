@@ -291,6 +291,7 @@ html:has(.desktop-player[open]) { overflow: hidden; }
 
 .desktop-player.controls-hidden { cursor: none; }
 .desktop-player.controls-hidden .desktop-player-head,
+.desktop-player.controls-hidden .desktop-center-play,
 .desktop-player.controls-hidden .desktop-player-controls { visibility: hidden; opacity: 0; pointer-events: none; }
 .desktop-player.controls-hidden canvas { cursor: none; }
 

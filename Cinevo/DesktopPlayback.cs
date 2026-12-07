@@ -37,6 +37,8 @@ public partial class MainWindow
         try
         {
             var path = movie.HasLocalFile ? movie.Path : movie.StreamUrl;
+            if (managingDownloadedFiles.Contains(path))
+                throw new InvalidDataException("Aguarde o Cinevo terminar de gerenciar este vídeo.");
             if (!movie.HasLocalFile)
             {
                 if (!movie.IsOnline || !RemoteFiles.IsPublicHttps(path))
