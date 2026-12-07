@@ -371,8 +371,10 @@
       if (wasHidden) dialog.classList.remove('controls-hidden');
       clearTimeout(hideTimer);
       if (info.state === 3) hideTimer = setTimeout(() => {
-        if (!settings.open && !footer.matches(':hover, :focus-within') && !header.matches(':hover, :focus-within'))
-          dialog.classList.add('controls-hidden');
+        const expanded = document.fullscreenElement === shell;
+        const interaction = expanded ? ':active, :has(:focus-visible)' : ':hover, :focus-within';
+        if (!settings.open && !scrubbing && !footer.matches(interaction) && !header.matches(interaction))
+          hideControls();
       }, 3200);
       return wasHidden;
     }
@@ -392,7 +394,8 @@
       const expanded = document.fullscreenElement === shell;
       full.textContent = full.title = expanded ? 'Sair da tela cheia' : 'Tela cheia';
       full.dataset.icon = expanded ? 'collapse' : 'expand';
-      reveal();
+      if (expanded && info.state === 3) hideControls();
+      else reveal();
     }
     dialog.addEventListener('pointermove', reveal);
     dialog.addEventListener('focusin', reveal);
@@ -450,7 +453,7 @@
       if (!hasPicture) {
         hasPicture = true;
         update(info);
-        reveal();
+        if (!dialog.classList.contains('controls-hidden')) reveal();
       }
     }, video.signal).catch(error => { if (!stopped) showMessage(error.message); });
     poll();
