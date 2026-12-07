@@ -15,7 +15,7 @@ public partial class MainWindow
     private static (string Title, string Year) MetadataTitle(Movie movie)
     {
         var title = movie.IsOnline && !movie.IsTmdbImport
-            ? Regex.Split(movie.Title, @"\s+(?:\d{3,4}p|WEB[ .-]?DL|Blu[ .-]?Ray|Dual [ÁA]udio|Dublado(?: e Legendado)?|Legendado|Torrent)\b",
+            ? Regex.Split(movie.Title, @"\s+(?:\d{3,4}p|WEB[ .-]?DL|Blu[ .-]?Ray|Dual [ÁA]udio|Dublado(?: e Legendado)?|Legendado|Torrent|[-–|]\s*(?:HD)?CAM)\b",
                 RegexOptions.IgnoreCase)[0].TrimEnd(' ', '.', '-', '–', '|')
             : movie.Title.Trim();
         var yearTag = Regex.Match(title, movie.IsOnline ? @"\s+\(?((?:19|20)\d{2})\)?\s*$" : @"\s*\(((?:19|20)\d{2})\)\s*$");

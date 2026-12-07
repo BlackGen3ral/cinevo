@@ -335,6 +335,8 @@
     const visible = new IntersectionObserver(([entry]) => { if (!entry.isIntersecting) stop(); });
     visible.observe(art);
     window.addEventListener('blur', stop);
+    window.addEventListener('scroll', stop, true);
+    window.addEventListener('resize', stop);
     document.addEventListener('visibilitychange', visibility);
     const dwell = setTimeout(start, hoverDelay);
     stopHover = stop;
@@ -363,6 +365,8 @@
       observer.disconnect();
       visible.disconnect();
       window.removeEventListener('blur', stop);
+      window.removeEventListener('scroll', stop, true);
+      window.removeEventListener('resize', stop);
       document.removeEventListener('visibilitychange', visibility);
       if (stopHover === stop) stopHover = null;
     }
@@ -373,19 +377,24 @@
         posterTooltip = posterButton.title;
         posterButton.title = '';
       }
-      const scale = Math.min(1, (art.clientWidth - 20) / 352);
+      const bounds = art.getBoundingClientRect();
+      const width = Math.min(Math.max(bounds.width * 1.75, 360), 540, window.innerWidth - 28);
+      const height = Math.max(200, Math.round(width * 9 / 16));
+      const left = Math.max(10, Math.min(bounds.left + (bounds.width - width - 8) / 2, window.innerWidth - width - 18));
+      const top = Math.max(10, Math.min(bounds.top + (bounds.height - height) / 2, window.innerHeight - height - 46));
       stage = node('span', 'hover-trailer');
       stage.setAttribute('aria-hidden', 'true');
-      stage.style.setProperty('--preview-scale', scale);
-      stage.style.setProperty('--preview-width', (352 * scale) + 'px');
-      stage.style.setProperty('--preview-height', (200 * scale) + 'px');
+      stage.style.left = left + 'px';
+      stage.style.top = top + 'px';
+      stage.style.setProperty('--preview-width', width + 'px');
+      stage.style.setProperty('--preview-height', height + 'px');
       const panel = node('span', 'hover-trailer-panel');
       screen = node('span', 'hover-trailer-screen');
       status = node('span', 'hover-trailer-label', 'Preparando trailer…');
       progress = node('span', 'hover-trailer-progress');
       panel.append(screen, status, progress);
       stage.append(panel);
-      art.append(stage);
+      document.body.append(stage);
       const api = youtubeApi().catch(() => null);
       try {
         const ids = await lookupHoverTrailers(movie);

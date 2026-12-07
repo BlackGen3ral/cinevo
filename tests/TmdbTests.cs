@@ -12,6 +12,8 @@ internal static class TmdbTests
         var credits=await client.PersonCreditsAsync(7,CancellationToken.None);
         if(people.Single() is not {Id:7,Name:"Pessoa Atriz"}||credits.Length!=2||credits[0].Route!="movie/41"||credits[1].Route!="tv/42")throw new Exception("Busca de pessoas ou créditos TMDB incorretos");
         var aliases = await client.SearchAliasesAsync("Iron Man", CancellationToken.None);
+        if (await client.FindPosterAsync("Capa de teste", "2024", false, CancellationToken.None) != "/teste.jpg")
+            throw new Exception("A capa deve ser obtida diretamente do resultado por título e ano.");
         if (aliases.Single() is not {Title:"Homem de Ferro",Year:"2008",MediaType:"movie",OriginalTitle:"Iron Man"})
             throw new Exception("A busca de nomes alternativos deve usar apenas fichas que correspondam ao título original.");
         var studio = await client.StudioTitlesAsync("420|7505", [735, 1], [], "38679", 180547, CancellationToken.None);
@@ -78,6 +80,7 @@ internal static class TmdbTests
                 "/3/collection/735" => """{"parts":[{"id":44,"title":"Filme clássico"}]}""",
                 "/3/search/person" => """{"results":[{"id":7,"name":"Pessoa Atriz","known_for":[{"title":"Filme de Teste"}]}]}""",
                 "/3/person/7/combined_credits" => """{"cast":[{"id":41,"media_type":"movie","title":"Filme de Teste","release_date":"2024-01-01"},{"id":42,"media_type":"tv","name":"Série de Teste","first_air_date":"2025-01-01"},{"id":5,"media_type":"person","name":"Ignorar"}]}""",
+                "/3/search/multi" when uri.Query.Contains("Capa%20de%20teste") => """{"results":[{"id":911,"media_type":"movie","title":"Capa de teste","release_date":"2024-01-01","poster_path":"/teste.jpg"}]}""",
                 "/3/search/multi" when uri.Query.Contains("Iron%20Man") => """
                     {"results":[{"id":1,"media_type":"movie","title":"Homem de Ferro","original_title":"Iron Man","release_date":"2008-04-30"},
                     {"id":2,"media_type":"movie","title":"Outro filme","original_title":"Iron Manly"},

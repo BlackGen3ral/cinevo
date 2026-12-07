@@ -209,7 +209,7 @@ public partial class MainWindow : Window
     private async Task FetchCoversAsync(bool retry = false)
     {
         if (coverSearch != null || closed) return;
-        var pending = library.Movies.Where(m => m.PortalCoverUrl.Length == 0 &&
+        var pending = library.Movies.Where(m => (retry || !m.ImportedOnly) && m.PortalCoverUrl.Length == 0 &&
             (m.Cover.Length == 0 || !File.Exists(m.Cover)) &&
             (retry || DateTime.UtcNow - m.CoverLastAttempt > TimeSpan.FromDays(7))).ToList();
         if (pending.Count == 0) { if (retry) Status.Text = "Todas as capas disponíveis já estão salvas. Para trocar uma, abra os detalhes do filme."; return; }

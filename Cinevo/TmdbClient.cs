@@ -198,6 +198,22 @@ internal sealed class TmdbClient : IDisposable
 
     private async Task<string?> SearchTitleRouteAsync(string query, string title, string year, bool season,
         bool? seriesOnly, CancellationToken token, bool rejectTies = false)
+        => (await SearchTitleMatchAsync(query, title, year, season, seriesOnly, token, rejectTies).ConfigureAwait(false))?.Route;
+
+    internal async Task<string> FindPosterAsync(string title, string year, bool series, CancellationToken token)
+    {
+        var match = await SearchTitleMatchAsync(title, title, year, false, series, token).ConfigureAwait(false);
+        var alternate = TitleWithoutFranchiseNumber(title);
+        if (match == null && alternate != title)
+            match = await SearchTitleMatchAsync(alternate, alternate, year, false, series, token).ConfigureAwait(false);
+        if (match is not { } found) return "";
+        if (PosterUrl(found.Poster) != null) return found.Poster;
+        using var details = await GetAsync(found.Route + "?language=pt-BR", token).ConfigureAwait(false);
+        return Text(details.RootElement, "poster_path");
+    }
+
+    private async Task<(string Route, string Poster)?> SearchTitleMatchAsync(string query, string title, string year, bool season,
+        bool? seriesOnly, CancellationToken token, bool rejectTies = false)
     {
         using var search = await GetAsync("search/multi?language=pt-BR&include_adult=false&query=" + Uri.EscapeDataString(query), token);
         var candidates = Items(search.RootElement, "results")
@@ -212,7 +228,7 @@ internal sealed class TmdbClient : IDisposable
 
         var (_, kind, _) = candidates[0];
         var id = Number(candidates[0].Item, "id");
-        return $"{kind}/{id}";
+        return ($"{kind}/{id}", Text(candidates[0].Item, "poster_path"));
     }
 
     internal async Task<Dictionary<int, string>> EpisodeNamesAsync(string series, string year, int season,

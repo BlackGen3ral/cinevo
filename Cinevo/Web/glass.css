@@ -86,6 +86,7 @@ main{position:relative}
 .poster{border:0;border-radius:17px 17px 0 0;background:radial-gradient(ellipse at 30% 0,#48406055,transparent 70%),linear-gradient(145deg,#202438,#111624);color:transparent}
 .poster::before{content:"";position:absolute;inset:0;opacity:.2;background:url('/cinevo.png') center/48px no-repeat;pointer-events:none}
 .poster:not(:has(img))::after{content:"Capa indisponível";position:absolute;left:12px;right:12px;bottom:23px;text-align:center;font:11px/1.5 "Segoe UI",sans-serif;color:#b4bdd4}
+.poster:has(img[data-cover]:not([src]))::after{content:"Buscando capa…";position:absolute;inset:auto 12px 23px;text-align:center;font:11px/1.5 "Segoe UI",sans-serif;color:#b4bdd4}
 .poster img{z-index:0;transition:transform .45s cubic-bezier(.22,1,.36,1)}
 .poster-button:hover{transform:none}
 .poster-button:hover img{transform:scale(1.035)}

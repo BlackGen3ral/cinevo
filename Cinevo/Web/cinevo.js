@@ -8,13 +8,29 @@ const headers = { Authorization: 'Bearer ' + key };
 const state = { section: 'library', search: '', site: '', type: '', page: 1, movies: [], revision: null, busy: false };
 const sectionNames = { library: 'Minha biblioteca', imports: 'Filmes importados', favorites: 'Favoritos', downloads: 'Downloads', history:'Meu perfil' };
 const images = new Map();
+const queuedCovers = new Set();
+let activeCoverLoads = 0;
 const imageObserver = new IntersectionObserver(entries => {
   for (const { target, isIntersecting } of entries) {
-    if (!isIntersecting) continue;
-    imageObserver.unobserve(target);
-    loadImage(target);
+    if (isIntersecting) queuedCovers.add(target);
+    else queuedCovers.delete(target);
   }
-}, { rootMargin: '220px' });
+  runCoverQueue();
+}, { rootMargin: '100px' });
+
+function runCoverQueue() {
+  for (const target of queuedCovers) {
+    if (activeCoverLoads >= 6) break;
+    queuedCovers.delete(target);
+    imageObserver.unobserve(target);
+    if (!target.isConnected || target.src) continue;
+    activeCoverLoads++;
+    loadImage(target).finally(() => {
+      activeCoverLoads--;
+      runCoverQueue();
+    });
+  }
+}
 
 function node(tag, className, text) {
   const element = document.createElement(tag);
@@ -153,7 +169,7 @@ function showLibraryAddition({ title, rect, image }) {
 }
 
 function poster(movie, className) {
-  const lookup = state.section === 'library';
+  const lookup = state.section === 'library' || !!movie.canFindCover;
   if (!movie.hasCover && !lookup) return null;
   const image = node('img', className);
   image.alt = '';
@@ -183,7 +199,7 @@ async function loadImage(image) {
     images.delete(identity);
     if (image.isConnected && !image.dataset.coverRetried) {
       image.dataset.coverRetried = 'true';
-      setTimeout(() => { if (image.isConnected) imageObserver.observe(image); }, 12000);
+      setTimeout(() => { if (image.isConnected) imageObserver.observe(image); }, 3500);
     } else image.remove();
   }
 }

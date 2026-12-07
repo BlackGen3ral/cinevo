@@ -15,7 +15,7 @@ using Microsoft.Extensions.Logging;
 namespace Cinevo;
 
 internal sealed class LocalWeb(Func<string, string, int, int, string?, string?, Task<object>> catalog, Func<WebAction, Task<object?>> action,
-    Func<string, bool, Task<byte[]?>> cover, Func<Task<object>> status,Func<string,Task<byte[]?>>? seasonCover=null,Func<string,Task<byte[]?>>? backdrop=null,Func<string,Task<byte[]?>>? avatar=null,
+    Func<string, bool, CancellationToken, Task<byte[]?>> cover, Func<Task<object>> status,Func<string,Task<byte[]?>>? seasonCover=null,Func<string,Task<byte[]?>>? backdrop=null,Func<string,Task<byte[]?>>? avatar=null,
     Func<string, Stream, CancellationToken, Task<bool>>? frames=null,
     Func<string, long, CancellationToken, Task<byte[]?>>? preview=null)
 {
@@ -105,8 +105,8 @@ internal sealed class LocalWeb(Func<string, string, int, int, string?, string?, 
             Results.Json(await catalog(section ?? "library", search ?? "", Math.Clamp(page ?? 1, 1, 100000), Math.Clamp(limit ?? 30, 1, 60), site, type)));
         app.MapGet("/api/backdrop/{id}",async(string id)=>backdrop!=null&&await backdrop(id) is {} bytes?Results.Bytes(bytes,ImageType(bytes)):Results.NotFound());
         app.MapGet("/api/season-cover/{id}",async(string id)=>seasonCover!=null&&await seasonCover(id) is {} bytes?Results.Bytes(bytes,ImageType(bytes)):Results.NotFound());
-        app.MapGet("/api/cover/{id}", async (string id, bool? lookup) =>
-            await cover(id, lookup == true) is { } data ? Results.Bytes(data, ImageType(data)) : Results.NotFound());
+        app.MapGet("/api/cover/{id}", async (string id, bool? lookup, HttpContext context) =>
+            await cover(id, lookup == true, context.RequestAborted) is { } data ? Results.Bytes(data, ImageType(data)) : Results.NotFound());
         app.MapGet("/api/player/frames/{id}", async (string id, HttpContext context) =>
         {
             context.Response.ContentType = "application/octet-stream";
