@@ -1,4 +1,3 @@
-## Recursos adicionados
+## Melhorias
 
-- Clique na imagem do vídeo para ocultar ou mostrar os controles.
-- Em Recém-baixados, mova o vídeo para outra pasta ou envie-o à Lixeira.
+- Em Recém-baixados, as opções de mover o vídeo e enviá-lo à Lixeira ficam no menu do botão direito da capa.

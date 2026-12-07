@@ -214,5 +214,3 @@
 .studio-order button[aria-pressed=true] { background: var(--accent-soft, #56478c55); border-color: var(--accent); }
 .studio-reference { display: block; margin-top: 15px; }
 .studio-reference[hidden] { display: none; }
-.recent-file-actions { display: flex; gap: 6px; padding: 0 9px 9px; }
-.recent-file-actions > .button { flex: 1 1 0; min-width: 0; padding-inline: 5px; }

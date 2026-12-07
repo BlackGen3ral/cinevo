@@ -289,7 +289,7 @@ coverMenu.setAttribute('role', 'group');
 coverMenu.setAttribute('aria-label', 'Opções da capa');
 document.body.append(coverMenu);
 
-function openCoverMenu(event, movie, posterButton) {
+function openCoverMenu(event, movie, posterButton, recentDownload) {
   event.preventDefault();
   if (coverMenu.matches(':popover-open')) coverMenu.hidePopover();
   coverMenu.replaceChildren(node('strong', 'cover-menu-title', movie.title));
@@ -307,6 +307,10 @@ function openCoverMenu(event, movie, posterButton) {
   addAction(movie.watched ? 'Marcar como não assistido' : 'Marcar como assistido', 'info', () => send('watched', movie.id));
   addAction('Editar detalhes e capa', 'info', () => send('details', movie.id));
   addAction('Mais informações', 'info', () => showDetails(movie, true));
+  if (recentDownload && movie.hasLocalFile) {
+    addAction('Mover para outra pasta', 'library', () => manageDownloadedFile(movie, true));
+    addAction('Enviar à Lixeira', 'close', () => manageDownloadedFile(movie, false));
+  }
   coverMenu.showPopover();
   const rect = posterButton.getBoundingClientRect();
   const x = event.clientX || rect.left + 12;
@@ -320,6 +324,18 @@ function openCoverMenu(event, movie, posterButton) {
     coverMenu.hidePopover();
     posterButton.focus({preventScroll:true});
   };
+}
+
+function manageDownloadedFile(movie, move) {
+  const shared = 'Se o vídeo estiver na fila do Cinevo, a transferência concluída será retirada da fila.';
+  const description = move ? movie.title + ' vai para a pasta que você escolher. ' :
+    'O arquivo de ' + movie.title + ' vai para a Lixeira do Windows. ';
+  confirmRemoval(move ? 'Mover vídeo?' : 'Enviar vídeo à Lixeira?', description + shared, async () => {
+    const result = await transferAction(move ? 'move-downloaded-file' : 'recycle-downloaded-file', movie.id);
+    if (!result?.changed) return;
+    await refresh(false, true);
+    $('#status').textContent = move ? 'Vídeo movido. A biblioteca já usa a nova pasta.' : 'Vídeo enviado à Lixeira.';
+  }, move ? 'Escolher pasta' : 'Enviar à Lixeira');
 }
 
 function resumeTime(movie) {
@@ -380,7 +396,7 @@ function movieCard(movie, resume = false, recentDownload = false) {
   open.dataset.title = movie.title;
   open.onclick = resume && movie.canPlay ? () => send('play', movie.id, open) :
     () => openWithCover(movie,open.querySelector('img'));
-  open.oncontextmenu = event => openCoverMenu(event, movie, open);
+  open.oncontextmenu = event => openCoverMenu(event, movie, open, recentDownload);
   const art = node('span', 'poster', movie.title[0]?.toUpperCase() || 'C');
   const image = poster(movie);
   if (image) { art.append(image); imageObserver.observe(image); }
@@ -415,22 +431,6 @@ function movieCard(movie, resume = false, recentDownload = false) {
     play.dataset.icon = 'play';
     play.setAttribute('aria-label', 'Assistir ' + movie.title);
     card.append(play);
-  }
-  if (recentDownload && movie.hasLocalFile) {
-    const actions = node('div', 'recent-file-actions');
-    const manage = (move) => {
-      const shared = 'Se o vídeo estiver na fila do Cinevo, a transferência concluída será retirada da fila.';
-      confirmRemoval(move ? 'Mover vídeo?' : 'Enviar vídeo à Lixeira?',
-        (move ? movie.title + ' vai para a pasta que você escolher. ' : 'O arquivo de ' + movie.title + ' vai para a Lixeira do Windows. ') + shared,
-        async () => {
-          const result = await transferAction(move ? 'move-downloaded-file' : 'recycle-downloaded-file', movie.id);
-          if (!result?.changed) return;
-          await refresh(false, true);
-          $('#status').textContent = move ? 'Vídeo movido. A biblioteca já usa a nova pasta.' : 'Vídeo enviado à Lixeira.';
-        }, move ? 'Escolher pasta' : 'Enviar à Lixeira');
-    };
-    actions.append(button('Mover', 'secondary', () => manage(true)), button('Remover', 'secondary', () => manage(false)));
-    card.append(actions);
   }
   return card;
 }
