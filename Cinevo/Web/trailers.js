@@ -325,7 +325,7 @@
   }
 
   function beginHover(art, movie) {
-    let stage, screen, status, progress, film, frame, timeout, tick;
+    let stage, screen, progress, indicator, film, frame, startupTimer, playbackTimer, tick;
     const posterButton = art.closest('.poster-button');
     let posterTooltip;
     let stopped = false;
@@ -346,8 +346,9 @@
     }
 
     function clearFilm() {
-      clearTimeout(timeout);
+      clearTimeout(playbackTimer);
       clearInterval(tick);
+      tick = undefined;
       const previous = film;
       film = frame = null;
       try { previous?.destroy(); } catch {}
@@ -359,8 +360,10 @@
       if (stopped) return;
       stopped = true;
       clearTimeout(dwell);
+      clearTimeout(startupTimer);
       clearFilm();
       stage?.remove();
+      indicator?.remove();
       if (posterTooltip && posterButton && !posterButton.title) posterButton.title = posterTooltip;
       observer.disconnect();
       visible.disconnect();
@@ -373,6 +376,10 @@
 
     async function start() {
       if (!active()) return stop();
+      indicator = node('span', 'hover-trailer-indicator', 'Preparando prévia…');
+      indicator.setAttribute('aria-hidden', 'true');
+      art.append(indicator);
+      startupTimer = setTimeout(stop, 8000);
       if (posterButton?.title) {
         posterTooltip = posterButton.title;
         posterButton.title = '';
@@ -390,7 +397,7 @@
       stage.style.setProperty('--preview-height', height + 'px');
       const panel = node('span', 'hover-trailer-panel');
       screen = node('span', 'hover-trailer-screen');
-      status = node('span', 'hover-trailer-label', 'Preparando trailer…');
+      const status = node('span', 'hover-trailer-label', 'Prévia sem som');
       progress = node('span', 'hover-trailer-progress');
       panel.append(screen, status, progress);
       stage.append(panel);
@@ -414,9 +421,8 @@
       screen.append(frame);
       const current = () => !stopped && frame === currentFrame && active();
       let segment = 0;
-      status.textContent = 'Preparando trailer…';
+      let playing = false;
       progress.style.setProperty('--preview-progress', '0%');
-      timeout = setTimeout(stop, 28_000);
       const YT = await api;
       if (!current()) return;
       if (!YT?.Player) return stop();
@@ -429,7 +435,7 @@
           },
           onError({ data }) {
             if (!current()) return;
-            if ([100, 101, 150].includes(data) && index + 1 < ids.length) load(api, ids, index + 1);
+            if (!stage.classList.contains('is-playing') && [100, 101, 150].includes(data) && index + 1 < ids.length) load(api, ids, index + 1);
             else stop();
           },
           onAutoplayBlocked() {
@@ -437,6 +443,7 @@
           },
           onStateChange({ data, target }) {
             if (!current()) return;
+            playing = data === 1;
             if (data === 0) {
               if (segments || !startHint) return stop();
               startHint = 0;
@@ -446,14 +453,16 @@
             if (data !== 1 || tick) return;
             function update() {
               if (!current()) return stop();
+              if (!playing) return;
               const position = target.getCurrentTime();
+              if (!Number.isFinite(position)) return;
               if (!segments) {
                 const duration = target.getDuration();
                 if (!Number.isFinite(duration) || duration <= 0) return;
-              segments = trailerSegments(duration, startHint);
+                segments = trailerSegments(duration, startHint);
                 if (previewSegments.size >= 100) previewSegments.delete(previewSegments.keys().next().value);
                 previewSegments.set(id, segments);
-              if (segments[0][0] !== startHint) {
+                if (segments[0][0] !== startHint) {
                   target.seekTo(segments[0][0], true);
                   return;
                 }
@@ -466,7 +475,9 @@
                 else target.seekTo(segments[segment][0], true);
               } else {
                 if (!stage.classList.contains('is-playing')) {
-                  status.textContent = 'Prévia sem som';
+                  clearTimeout(startupTimer);
+                  playbackTimer = setTimeout(stop, 20000);
+                  indicator?.remove();
                   stage.classList.add('is-playing');
                 }
                 const total = segments.reduce((length, [from, to]) => length + to - from, 0);
