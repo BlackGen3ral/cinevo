@@ -19,7 +19,13 @@ const imageObserver = new IntersectionObserver(entries => {
 }, { rootMargin: '100px' });
 
 function runCoverQueue() {
-  for (const target of queuedCovers) {
+  if (activeCoverLoads >= 6 || !queuedCovers.size) return;
+  const ranked = [...queuedCovers].map(target => {
+    const rect = target.getBoundingClientRect();
+    const visible = rect.top < innerHeight && rect.bottom > 0 && rect.left < innerWidth && rect.right > 0;
+    return {target, priority:(visible ? 0 : 100000) + Math.abs(rect.y + rect.height/2 - innerHeight/2)};
+  }).sort((a,b)=>a.priority-b.priority);
+  for (const {target} of ranked) {
     if (activeCoverLoads >= 6) break;
     queuedCovers.delete(target);
     imageObserver.unobserve(target);
@@ -232,6 +238,7 @@ async function showHeroBackdrop(movie, target) {
     if (controller.signal.aborted) return;
     target.prepend(art);
     target.classList.add('has-panorama');
+    colorHero(art);
   } catch { /* The poster remains available offline. */ }
   finally { if (url) URL.revokeObjectURL(url); }
 }
@@ -241,6 +248,7 @@ function renderHero(movie, home) {
   backdropRequest?.abort();
   target.hidden = !home;
   if (!home) return;
+  document.documentElement.style.removeProperty('--scene');
   target.classList.remove('has-panorama');
   target.classList.toggle('hero-empty', !movie?.hasCover);
   target.dataset.art = 'poster';
@@ -254,6 +262,7 @@ function renderHero(movie, home) {
     if (art) {
       target.prepend(art);
       art.addEventListener('load', () => {
+        if (art.isConnected && !target.classList.contains('has-panorama')) colorHero(art);
         if (art.isConnected) target.dataset.art = art.naturalWidth > art.naturalHeight * 1.25 ? 'wide' : 'poster';
       }, { once: true });
       loadImage(art);
@@ -427,12 +436,13 @@ function movieCard(movie, resume = false, recentDownload = false) {
   const imported = state.section === 'imports';
   const card = node('article', resume ? 'card resume-card' : imported ? 'card import-card' : 'card');
   card.dataset.movie = movie.id;
+  card.dataset.imported = String(!!movie.importedOnly);
   const open = node('button', 'poster-button');
   open.type = 'button';
   open.title = movie.title;
   open.dataset.title = movie.title;
   open.onclick = resume && movie.canPlay ? () => send('play', movie.id, open) :
-    () => openWithCover(movie,open.querySelector('img'));
+    () => openFromShelf(movie,open);
   open.oncontextmenu = event => openCoverMenu(event, movie, open, recentDownload);
   const art = node('span', 'poster', movie.title[0]?.toUpperCase() || 'C');
   const image = poster(movie);
@@ -661,6 +671,7 @@ function reconcileMovieCards(cards, movies, resume = false, recentDownload = fal
       if (oldImage?.src && oldImage.dataset.cover === newImage?.dataset.cover) {
         imageObserver.unobserve(newImage);
         newImage.replaceWith(oldImage);
+      if (oldImage.naturalWidth) colorHero(oldImage);
       }
       if (oldImage) imageObserver.unobserve(oldImage);
       const focused = old?.contains(document.activeElement);
@@ -678,9 +689,11 @@ function reconcileMovieCards(cards, movies, resume = false, recentDownload = fal
 }
 
 function render(data) {
-  const home = state.section === 'library' && !state.search && !state.type && state.site !== 'imported';
+  const filtered = Object.keys(smartFilters).length > 0;
+  const home = !filtered && state.section === 'library' && !state.search && !state.type && state.site !== 'imported';
   document.documentElement.dataset.currentSection=state.section;
   window.updateLibraryHome?.(data);
+  updateBatchContext(data,filtered);
   if (heroTotal !== data.total || !home) { heroIndex = 0; heroSlide = null; }
   heroTotal = data.total;
   if (heroIndex === 0) heroSlide = null;
@@ -694,6 +707,7 @@ function render(data) {
     if (home && oldImage?.src && oldImage.dataset.cover === newImage?.dataset.cover) {
       imageObserver.unobserve(newImage);
       newImage.replaceWith(oldImage);
+      if (oldImage.naturalWidth) colorHero(oldImage);
       $('#hero').dataset.art = oldImage.naturalWidth > oldImage.naturalHeight * 1.25 ? 'wide' : 'poster';
     }
     heroKey = nextHero;
@@ -769,6 +783,7 @@ function render(data) {
     section.remove();
     shelves.delete(id);
   }
+  if (batchOwner) highlightSelection();
   $('#more').hidden = !data.more;
   $('#imports-count').hidden = !data.imported;
   $('#imports-count').textContent = data.imported.toLocaleString('pt-BR');
@@ -830,6 +845,8 @@ function showDetails(movie, episode = false) {
     mainActions.append(add);
   }
   introduction.append(mainActions);
+  if (movie.hasLocalFile && movie.mediaType !== 'series' && !movie.importedOnly)
+    showEditions(movie,introduction);
   const downloads = isSameMovie && panel.querySelector('.source-downloads');
   if (downloads) introduction.append(downloads);
   const artwork = node('div', 'detail-artwork');
@@ -1013,7 +1030,7 @@ let firstPage;
 async function refresh(append = false, keepPages = false) {
   if (state.section === 'downloads') return true;
   if (state.section === 'history') return window.refreshWatchHistory?.();
-  if (state.search && window.organizedSearch && !(state.section === 'library' && (state.site === 'imported' || state.type)))
+  if (state.search && window.organizedSearch && !Object.keys(smartFilters).length && !(state.section === 'library' && (state.site === 'imported' || state.type)))
     return window.organizedSearch(state.search);
   window.hideOrganizedSearch?.();
   fetchCatalog?.abort();
@@ -1054,6 +1071,8 @@ async function refresh(append = false, keepPages = false) {
 }
 
 function changeSection(section) {
+  finishBatch();
+  smartFilters = {};
   fetchCatalog?.abort();
   clearTimeout(searchTimer);
   $('#main').setAttribute('aria-busy', 'false');
@@ -1361,6 +1380,7 @@ document.addEventListener('keydown', event => {
   $('#search').select();
 });
 $('#search').oninput = event => {
+  finishBatch();
   state.search = event.target.value.trim();
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => {
@@ -1387,7 +1407,8 @@ async function poll(initial = false) {
   setTimeout(poll, $('#update-progress').hidden ? 1800 : 550);
 }
 if (/^[0-9A-F]{64}$/.test(key || '')) {
-  poll(true);
+  if (document.readyState==='complete') poll(true);
+  else window.addEventListener('DOMContentLoaded',()=>poll(true),{once:true});
 } else {
   $('#status').textContent = 'Abra a interface pelo aplicativo Cinevo.';
 }

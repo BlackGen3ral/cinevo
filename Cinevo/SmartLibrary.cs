@@ -2,7 +2,7 @@ using System.IO;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 namespace Cinevo;
-internal sealed record SmartFilter(string Genre = "", double MinMinutes = 0, double MaxMinutes = 0, double Score = 0, string Resolution = "", string Language = "", string Collection = "", bool Duplicates = false)
+internal sealed record SmartFilter(string Genre = "", double MinMinutes = 0, double MaxMinutes = 0, double Score = 0, string Resolution = "", string Language = "", string Collection = "", bool Duplicates = false, bool Local = false, bool Unwatched = false, bool MoviesOnly = false)
 {
     public static SmartFilter Parse(ref string search)
     {
@@ -23,7 +23,9 @@ internal sealed record SmartFilter(string Genre = "", double MinMinutes = 0, dou
             (Score <= 0 || m.UserScore >= Score) && (Resolution.Length == 0 || Quality(m) == Resolution) &&
             (Language.Length == 0 || m.Language.Contains(Language,StringComparison.OrdinalIgnoreCase)) &&
             (Collection.Length == 0 || m.Collections.Contains(Collection,StringComparer.OrdinalIgnoreCase)) &&
-            (!Duplicates || duplicates.Contains(DuplicateKey(m))));
+            (!Duplicates || duplicates.Contains(DuplicateKey(m))) &&
+            (!Unwatched || !m.Watched) && (!MoviesOnly || ImportedTitle.Describe(m).Type == "movie") &&
+            (!Local || m.HasLocalFile));
     }
 }
 internal static class SmartStorage

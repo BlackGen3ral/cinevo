@@ -1,12 +1,20 @@
-# Cinevo 0.1.85 · Beta
+# Cinevo 0.1.86 · Beta
 
 **Seu cinema, em casa.** Gerenciador de filmes locais para Windows, com interface em português, instalador simples e atualizações pelo GitHub.
 
-[Baixar o instalador Beta](https://github.com/BlackGen3ral/cinevo/releases/download/v0.1.85-beta.86/Cinevo-Setup.exe) · [Portal online](https://cinevo-portal.arthurgabrielfera.workers.dev) · [Versões](https://github.com/BlackGen3ral/cinevo/releases)
+[Baixar o instalador Beta](https://github.com/BlackGen3ral/cinevo/releases/download/v0.1.86-beta.87/Cinevo-Setup.exe) · [Portal online](https://cinevo-portal.arthurgabrielfera.workers.dev) · [Versões](https://github.com/BlackGen3ral/cinevo/releases)
 
 O Cinevo está em **Beta**: esta é a versão inicial de desenvolvimento, ainda sujeita a ajustes e melhorias.
 
 <img src="Cinevo/Assets/cinevo.png" width="96" alt="Ícone Cinevo: letra C violeta com símbolo de reprodução" />
+
+## Biblioteca e TV
+
+- Em **Organizar coleção**, combine filtros e use **Salvar no início**. Cada perfil aceita até 12 fileiras inteligentes, incluindo **Para ver hoje**. A fileira mostra até 24 itens e **Ver todos** abre o conjunto filtrado.
+- A ficha reúne arquivos locais com título e ano compatíveis e sem conflito de identificação no TMDB. Escolha a versão antes de reproduzir. O filtro de possíveis duplicados permite ver arquivos separados.
+- Use **Selecionar** para trabalhar com até 100 capas. Revise a quantidade de registros antes de confirmar. Séries incluem os episódios salvos e filmes agrupados incluem suas versões. Remover da biblioteca mantém os vídeos no disco.
+- A central de séries indica lacunas entre episódios e usa os dados disponíveis do TMDB para exibir nomes e datas. Em **Aparência e sons**, escolha **Modo leve** para reduzir efeitos.
+- A TV pareada tenta o arquivo original primeiro. Se a TV aceitar HLS, **Converter no PC** também permite reproduzir vídeos locais em H.264 com áudio AAC, até 720p. O computador precisa ficar ligado. A conversão usa CPU e gera trechos temporários de oito segundos, um por vez, sem criar outra cópia inteira do filme. O resultado depende dos codecs, do dispositivo e da rede.
 
 ## Começar
 
@@ -144,7 +152,7 @@ WPF, C# e .NET 10. Sem dependências NuGet de terceiros. O runtime .NET e as bib
 
 ```powershell
 dotnet run --project tests/Cinevo.Tests.csproj -c Release
-./scripts/build.ps1 -Version 0.1.85-beta.86
+./scripts/build.ps1 -Version 0.1.86-beta.87
 ```
 
 Pré-requisitos de compilação: .NET SDK 10 e Inno Setup 6 ou 7. Para um compilador fora do local padrão, passe `-InnoCompiler C:\caminho\ISCC.exe`. `scripts/icon.ps1` regenera o ícone ICO em seis tamanhos e a imagem PNG.

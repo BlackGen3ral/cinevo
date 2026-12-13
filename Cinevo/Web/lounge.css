@@ -207,3 +207,60 @@
 .space-dialog .surface-heading { flex: 1; }
 .space-dialog .surface-heading h2 { max-width: none; }
 .space-dialog .space-list .space-move { font-size: 18px; line-height: 1; }
+
+/* Artwork lighting is sampled once per spotlight. */
+[data-current-section=library] .ambient::before {
+  background: radial-gradient(ellipse, color-mix(in srgb,var(--scene,var(--button-b)) 66%,transparent),transparent 70%);
+}
+[data-current-section=library] #hero {
+  box-shadow: 0 20px 75px -36px color-mix(in srgb,var(--scene,var(--button-b)) 67%,transparent), inset 0 1px #ffffff16;
+  border-color: color-mix(in srgb,var(--scene,var(--button-edge)) 32%,#ffffff12);
+  transition: box-shadow .8s, border-color .8s;
+}
+[data-current-section=library] .hero-shade {
+  background: linear-gradient(90deg,#070a14fa 0%,#0a0c16c9 30%,transparent 84%),
+    radial-gradient(ellipse at 24% 98%,color-mix(in srgb,var(--scene,var(--button-b)) 42%,transparent),transparent 74%),
+    linear-gradient(0deg,#060811d4,transparent 45%);
+}
+#rows .poster-action { opacity: 0; transition: opacity .16s; }
+#rows .card:is(:hover,:focus-within) .poster-action { opacity: 1; }
+@media (hover:hover) {
+  #rows:not([data-view=list]) .card:not(.resume-card) {position: relative;}
+  #rows:not([data-view=list]) .card:not(.resume-card) > .button[data-icon=play] {
+    position:absolute; top:12px; left:10px; width:auto; margin:0; padding:7px 11px;
+    font-size:12px; min-height:34px; background:#080b1ce8; border:1px solid #ffffff32;
+    opacity:0; pointer-events:none; z-index:3; transform:translateY(-4px); transition:opacity .2s,transform .2s;
+  }
+  #rows:not([data-view=list]) .card:is(:hover,:focus-within) > .button[data-icon=play] {
+    opacity:1; pointer-events:auto; transform:none;
+  }
+  #rows .card:is(:hover,:focus-within) .watch-availability {visibility:hidden}
+}
+.save-shelf { display:flex; flex-wrap:wrap; align-items:end; gap:12px; border-top:1px solid var(--fine-edge); padding-top:16px; }
+.save-shelf label { flex:1; min-width:min(240px,100%); }
+.shelf-heading .see-shelf { padding:6px 12px; min-height:30px; font-size:12px; }
+.edition-picker { display:grid; gap:7px; max-width:min(100%,510px); margin:17px 0; color:#e8edff; font-size:13px; }
+.edition-picker select,.batch-bar input { width:100%; min-width:0; color:#f7f8ff; background:#0b0f1ee8; border:1px solid #c9d7ff36; padding:10px; border-radius:10px; }
+.edition-picker small { overflow-wrap:anywhere; color:#bec6df; }
+.detail-intro,.edition-picker { min-width:0; }
+.season-meter { width:min(320px,100%); height:6px; accent-color:var(--button-edge); position:static; margin-top:10px; }
+.pending-episode { opacity:.78; }
+.pending-episode small { display:block; margin-top:5px; }
+body.selecting { padding-bottom:150px; }
+body.selecting #rows .card .poster::after { content:''; position:absolute; z-index:6; inset:11px 11px auto auto; width:26px; height:26px; border-radius:50%; background:#121626c9; border:2px solid #ffffffac; color:white; font:700 17px/26px 'Segoe UI'; text-align:center; }
+body.selecting #rows .batch-selected .poster::after { content:'✓'; background:var(--button-b); }
+body.selecting #rows .card.batch-selected { outline:3px solid var(--button-edge); outline-offset:-3px; }
+body.selecting #rows .card > .button, body.selecting #rows .poster-action { display:none; }
+.batch-bar:not([hidden]) { position:fixed; z-index:100; bottom:20px; left:50%; transform:translateX(-50%); background:#111627fa;
+  box-shadow:0 14px 60px #000b; border:1px solid #b3bbef55; border-radius:18px; padding:14px 18px;
+  display:flex; flex-wrap:wrap; width:min(940px,95vw); justify-content:center; align-items:center; gap:10px; }
+.batch-bar input { width:185px; }
+.batch-bar small:not(:empty) { width:100%; text-align:center; color:#ffc9ae; }
+[data-light=true] .ambient, [data-light=true] .intro { display:none!important; }
+[data-light=true] *, [data-light=true] *::before,[data-light=true] *::after {
+  animation:none!important; transition:none!important; backdrop-filter:none!important; scroll-behavior:auto!important;
+}
+[data-light=true] .card, [data-light=true] #hero { box-shadow:none!important; }
+[data-light=true] .poster img { transform:none!important; }
+
+#hero .hero-art:not([src]), .poster img:not([src]) { visibility:hidden; }

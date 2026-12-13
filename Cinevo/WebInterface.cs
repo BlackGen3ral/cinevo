@@ -185,6 +185,8 @@ public partial class MainWindow
         var libraryImports = section == "library" && site == "imported";
         var importedView = section == "imports" ? await ReadImportViewAsync(site, type) : null;
         var saved = library.Movies.Where(movie => !movie.ImportedOnly).ToList();
+        var titles = section == "library" && viewer == null && !libraryImports
+            ? CollapseEditions(saved).ToList() : saved;
         IEnumerable<Movie> collection = section switch
         {
             "imports" => importedView!.Titles,
@@ -203,17 +205,24 @@ public partial class MainWindow
             collection = collection.GroupBy(movie => ImportedTitle.Describe(movie).Type == "series"
                 ? "series:" + SeriesCenter.Key(movie) : (object)movie)
                 .Select(group => group.FirstOrDefault(movie => movie.Cover.Length > 0 || movie.PortalCoverUrl.Length > 0) ?? group.First());
+        if (section == "library" && viewer == null && !libraryImports && !smart.Duplicates)
+            collection = CollapseEditions(collection);
         var offset = (page - 1) * limit;
         var matches = collection as IReadOnlyList<Movie> ?? collection.ToList();
-        var feed=section == "library" ? saved.Where(m=>!WatchJournal.Dropped(library,m,profile)).ToList() : [];
+        var feed=section == "library" ? titles.Where(m=>!WatchJournal.Dropped(library,m,profile)).ToList() : [];
         var returning = HomeFeed.Returning(feed,profile,library.ActiveViewer);
-        var favorites = saved.Where(movie => Viewers.Get(movie,profile,library.ActiveViewer).Favorite).OrderByDescending(movie => movie.Added).Take(12);
+        var favorites = CollapseEditions(saved.Where(movie => Viewers.Get(movie,profile,library.ActiveViewer).Favorite)
+            .OrderByDescending(movie => movie.Added)).Take(12);
         var spotlight = page == 1 && section == "library" && !libraryImports && string.IsNullOrEmpty(type) && search.Length == 0 && smart == new SmartFilter()
             ? returning.FirstOrDefault() ?? feed.OrderByDescending(movie => movie.Added).FirstOrDefault() : null;
         return new
         {
             movies = matches.Skip(offset).Take(limit).Select(m=>WebMovieFor(m,profile)).ToArray(),
-            homeRows = section == "library" && page == 1 ? Space(profile).Rows : null,
+            homeRows = section == "library" && page == 1 ? Space(profile).Layout() : null,
+            smartRows = section == "library" && viewer == null && page == 1 && !libraryImports &&
+                string.IsNullOrEmpty(type) && search.Length == 0 && smart == new SmartFilter()
+                ? SmartRows(saved,profile) : null,
+            desktopViewer = viewer == null ? profile : null,
             watchlist = section == "library" && page == 1 && viewer == null && !libraryImports && string.IsNullOrEmpty(type) && search.Length == 0
                 ? Space(profile).OrderedMovies(library.Movies).Take(16).Select(WebMovie).ToArray() : null,
             more = matches.Count > offset + limit,
@@ -222,10 +231,10 @@ public partial class MainWindow
             returning = spotlight == null ? null : returning.Select(m=>WebMovieFor(m,profile, includeEpisodeName: true)).ToArray(),
             favorites = spotlight == null ? null : favorites.Select(m=>WebMovieFor(m,profile)).ToArray(),
             nextEpisodes=spotlight==null?null:HomeFeed.Next(feed,profile,library.ActiveViewer).Select(m=>WebMovieFor(m,profile)).ToArray(),
-            recentDownloads=spotlight==null?null:saved.Where(m=>m.DownloadedAt!=null&&m.HasLocalFile).OrderByDescending(m=>m.DownloadedAt).Take(12).Select(m=>WebMovieFor(m,profile)).ToArray(),
-            librarySummary=section=="library"?new{films=saved.Count(m=>ImportedTitle.Describe(m).Type!="series"),series=saved.Where(m=>ImportedTitle.Describe(m).Type=="series").Select(SeriesCenter.Key).Distinct().Count(),watching=feed.Where(m=>!Viewers.Get(m,profile,library.ActiveViewer).Watched&&Viewers.Get(m,profile,library.ActiveViewer).Resume>1000).GroupBy(m=>ImportedTitle.Describe(m).Type=="series"?"series:"+SeriesCenter.Key(m):(object)m).Count()}:null,
+            recentDownloads=spotlight==null?null:CollapseEditions(saved.Where(m=>m.DownloadedAt!=null&&m.HasLocalFile).OrderByDescending(m=>m.DownloadedAt)).Take(12).Select(m=>WebMovieFor(m,profile)).ToArray(),
+            librarySummary=section=="library"?new{films=titles.Count(m=>ImportedTitle.Describe(m).Type!="series"),series=saved.Where(m=>ImportedTitle.Describe(m).Type=="series").Select(SeriesCenter.Key).Distinct().Count(),watching=feed.Where(m=>!Viewers.Get(m,profile,library.ActiveViewer).Watched&&Viewers.Get(m,profile,library.ActiveViewer).Resume>1000).GroupBy(m=>ImportedTitle.Describe(m).Type=="series"?"series:"+SeriesCenter.Key(m):(object)m).Count()}:null,
             viewerName=library.Profiles.First(p=>p.Id==profile).Name,
-            total = saved.Count,
+            total = titles.Count,
             folderCount = library.Folders.Count,
             imported = library.Movies.Count(movie => movie.ImportedOnly && movie.IsOnline),
             sites = importedView?.Sites ?? [],
@@ -461,6 +470,8 @@ public partial class MainWindow
     private bool webImporting;
     private async Task<object?> DispatchWebActionAsync(WebAction command)
     {
+        if (command.Name == "editions") return Editions(command.Id);
+        if (command.Name == "batch") return Batch(command);
         if (command.Name.StartsWith("space-", StringComparison.Ordinal)) return PersonalAction(command);
         if (command.Name.StartsWith("reconnect-", StringComparison.Ordinal)) return await ReconnectAsync(command);
         if (command.Name.StartsWith("player-", StringComparison.Ordinal))
@@ -553,7 +564,7 @@ public partial class MainWindow
         if (command.Name == "hero-slide")
         {
             if (!int.TryParse(command.Address, out var offset) || offset < 0) throw new InvalidDataException("Destaque inválido.");
-            var movie = library.Movies.Where(movie => !movie.ImportedOnly)
+            var movie = CollapseEditions(library.Movies.Where(movie => !movie.ImportedOnly))
                 .OrderByDescending(movie => !movie.Watched && movie.ResumeMilliseconds > 30000)
                 .ThenByDescending(movie => movie.Added).Skip(offset).FirstOrDefault();
             return movie == null ? null : WebMovie(movie);

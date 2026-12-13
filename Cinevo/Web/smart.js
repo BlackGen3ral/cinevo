@@ -23,7 +23,7 @@ function smartSubmit(form,label,callback,status) {
   form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;status.textContent='Salvando…';try{await callback();}catch(error){status.textContent=error.message;}finally{submit.disabled=false;}};
 }
 function openSmartFilters() {
-  const view=smartDialog('Biblioteca inteligente');const form=node('form','smart-grid');view.body.append(form);
+  const view=smartDialog('Biblioteca inteligente','organize');const form=node('form','smart-grid');view.body.append(form);
   const genre=smartField(form,'Gênero',smartFilters.genre);
   const min=smartField(form,'Duração mínima (min)',smartFilters.minMinutes,'number');
   const max=smartField(form,'Duração máxima (min)',smartFilters.maxMinutes,'number');
@@ -31,10 +31,46 @@ function openSmartFilters() {
   const resolution=smartField(form,'Resolução (ex.: 1080p)',smartFilters.resolution);
   const language=smartField(form,'Idioma',smartFilters.language);
   const collection=smartField(form,'Coleção',smartFilters.collection);
+  const local=smartField(form,'Disponíveis no PC',null,'checkbox');
+  local.checked=!!smartFilters.local;
+  const unwatched=smartField(form,'Não assistidos',null,'checkbox');
+  unwatched.checked=!!smartFilters.unwatched;
+  const moviesOnly=smartField(form,'Somente filmes',null,'checkbox');
+  moviesOnly.checked=!!smartFilters.moviesOnly;
   const duplicates=smartField(form,'Somente possíveis duplicados',null,'checkbox');duplicates.checked=!!smartFilters.duplicates;
   view.body.append(node('p','meta','Os filtros usam dados disponíveis ou corrigidos na ficha. Possíveis duplicados têm o mesmo título, ano e episódio; nenhum arquivo é excluído.'));
-  smartSubmit(form,'Aplicar filtros',async()=>{smartFilters={genre:genre.value,minMinutes:+min.value,maxMinutes:+max.value,score:+score.value,resolution:resolution.value.trim().toLowerCase(),language:language.value,collection:collection.value,duplicates:duplicates.checked};await refresh(false);view.dialog.close();},view.status);
+  const filters = () => ({
+    genre:genre.value.trim(), minMinutes:+min.value,maxMinutes:+max.value,score:+score.value,
+    resolution:resolution.value.trim().toLowerCase(),language:language.value.trim(),
+    collection:collection.value.trim(),duplicates:duplicates.checked,local:local.checked,
+    unwatched:unwatched.checked,moviesOnly:moviesOnly.checked
+  });
+  smartSubmit(form,'Aplicar filtros',async()=>{
+    smartFilters=filters();
+    await refresh(false);
+    view.dialog.close();
+  },view.status);
   form.append(button('Limpar filtros','secondary',async()=>{smartFilters={};await refresh(false);view.dialog.close();}));
+  const row = node('div','save-shelf');
+  const name = smartField(row,'Coleção inteligente','');
+  name.placeholder = 'Ex. Comédias para o fim de semana';
+  name.maxLength = 45;
+  const owner = firstPage?.desktopViewer;
+  row.append(button('Salvar no início','primary',async event=>{
+    const save = event.currentTarget;
+    if (!name.value.trim()) {name.focus();return;}
+    if (!form.reportValidity()) return;
+    save.disabled = true;
+    try {
+      const filter = filters();
+      await smartCall('space-shelf',owner,{name:name.value.trim(),filter,local:filter.local,
+        unwatched:filter.unwatched,moviesOnly:filter.moviesOnly});
+      smartFilters = {};
+      view.dialog.close();
+      changeSection('library');
+    } catch(error) {view.status.textContent=error.message;save.disabled=false;}
+  }));
+  if (owner) view.body.append(row);
   smartCall('smart-options').then(data=>{const list=node('datalist');list.id='smart-collections';for(const name of data.collections){const option=node('option');option.value=name;list.append(option);}form.append(list);collection.setAttribute('list',list.id);}).catch(error=>view.status.textContent=error.message);
 }
 function openIdentification(movie) {

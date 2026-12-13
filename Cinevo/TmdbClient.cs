@@ -7,10 +7,11 @@ using System.Text.RegularExpressions;
 
 namespace Cinevo;
 
+internal sealed record ScheduledEpisode(int Number, string Name, string Date);
 internal sealed record TmdbCredit(string Name, string Role);
 internal sealed record TmdbDetails(string Url, string OriginalTitle, string Overview, double Score, int Votes,
     int Minutes, string[] Genres, string[] Directors, string[] Writers, string[] Creators, TmdbCredit[] Cast, string? TrailerId,
-    string Title, string Year, string Poster, string Backdrop="", string[]? TrailerIds=null);
+    string Title, string Year, string Poster, string Backdrop="", string[]? TrailerIds=null, ScheduledEpisode[]? Episodes=null);
 
 internal sealed class TmdbClient : IDisposable
 {
@@ -324,7 +325,9 @@ internal sealed class TmdbClient : IDisposable
             Number(selected, "vote_count"), duration, Items(root, "genres").Select(genre => Text(genre, "name")).ToArray(),
             Crew("Director"), Crew("Writer", "Screenplay", "Story"),
             Items(root, "created_by").Select(person => Text(person, "name")).Take(8).ToArray(), cast, trailer,
-            title, date.Length >= 4 ? date[..4] : "", poster,Text(root,"backdrop_path"),trailers);
+            title, date.Length >= 4 ? date[..4] : "", poster,Text(root,"backdrop_path"),trailers,
+            Items(selected,"episodes").Select(ep => new ScheduledEpisode(Number(ep,"episode_number"),Text(ep,"name"),Text(ep,"air_date")))
+                .Where(ep => ep.Number > 0).DistinctBy(ep => ep.Number).OrderBy(ep => ep.Number).ToArray());
     }
 
     internal static string? PosterUrl(string poster) => Regex.IsMatch(poster, @"\A/[A-Za-z0-9_-]+\.(?:jpg|png)\z")

@@ -7,7 +7,15 @@ public sealed record HomeRow(string Id, bool Visible = true);
 public sealed record SeriesPreferences(string Audio = "", string Subtitle = "", Dictionary<int,long>? IntroEnds = null);
 public sealed record PersonalSpace
 {
+    internal record Shelf(string Name, SmartFilter Filter, bool Unwatched, bool Local, bool MoviesOnly);
+    [System.Text.Json.Serialization.JsonInclude]
+    internal Dictionary<string,Shelf> Shelves { get; init; } = new()
+    {
+        ["tonight"] = new("Para ver hoje",new(MaxMinutes:100),true,true,true)
+    };
     public HomeRow[] Rows { get; init; } = [new("returning"), new("next-episodes"), new("watchlist"), new("recent-downloads"), new("favorites")];
+    internal HomeRow[] Layout() => Rows.Concat(Shelves.Keys.Where(id => !Rows.Any(row => row.Id == id))
+        .Select(id => new HomeRow(id))).ToArray();
     public List<string> Watchlist { get; init; } = [];
     public Dictionary<string,SeriesPreferences> Series { get; init; } = [];
     public Dictionary<string,string> Keys { get; init; } = new()

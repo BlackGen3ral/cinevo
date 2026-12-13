@@ -6,6 +6,24 @@ try
 {
     var video = Path.Combine(root, "Vídeo de teste.avi");
     CreateAvi(video);
+    var conversion = new TvConverter(args[0]);
+    var fixture = args.Length > 1 ? args[1] : video;
+    var playlist = await conversion.ConvertAsync(fixture,null,default);
+    if (playlist == null || !Encoding.UTF8.GetString(playlist).Contains("1.ts")) throw new Exception("Lista HLS inválida");
+    foreach (var segment in args.Length > 1 ? new[]{0,1,4} : new[]{0,1})
+    {
+        var packet = await conversion.ConvertAsync(fixture,segment,default);
+        if (packet == null || packet[0] != 0x47 || packet.Length % 188 != 0) throw new Exception("Conversão TS inválida");
+
+        var part = Path.Combine(root, segment + ".ts");
+        File.WriteAllBytes(part,packet);
+        using var testPlayer = new VlcEngine(args[0],headless:true);
+        testPlayer.Open(part,IntPtr.Zero);
+        for (var i=0;i<100 && testPlayer.Time<150 && testPlayer.State!=7;i++) await Task.Delay(40);
+        Console.WriteLine($"TV HLS {segment} · {packet.Length} bytes · {testPlayer.Length} ms · áudio {testPlayer.Tracks(true).Count}");
+        if (testPlayer.Time < 150 || testPlayer.Length > 9500 || testPlayer.State == 7 || args.Length > 1 && testPlayer.Tracks(true).Count < 2)
+            throw new Exception("O trecho convertido não reproduziu corretamente.");
+    }
     using (var frames = new BrowserFrames())
     using (var embedded = new VlcEngine(args[0], silent: true))
     using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10)))

@@ -1,5 +1,6 @@
 (function(){
  var viewer=localStorage.getItem('cinevo-viewer')||'principal',playingViewer=viewer,seriesParent=null,episodeOpen=false;
+ var converting=false,attemptedConversion=false;
  var autoTimer=null,autoCancelled=false,playGeneration=0,libraryFocus=null;
  var tvCatalog='library';var chosen=null,page=1,lastSaved=0,searchTimer,video=document.getElementById('tv-video');
  function el(id){return document.getElementById(id);}function hide(id,value){el(id).classList.toggle('hidden',value);}function text(id,value){el(id).textContent=value||'';}
@@ -14,8 +15,26 @@
  el('query').oninput=function(){clearTimeout(searchTimer);searchTimer=setTimeout(function(){page=1;list(false);},300);};el('more').onclick=function(){page++;list(true);};el('reload').onclick=function(){page=1;list(false);};
  el('film-back').onclick=function(){if(episodeOpen&&seriesParent){open(seriesParent);return;}hide('film',true);var first=libraryFocus&&libraryFocus.isConnected?libraryFocus:el('movies').querySelector('button');if(first)first.focus();};
  el('favorite').onclick=function(){if(!chosen)return;request('/api/progress/'+chosen.id,{position:0,duration:0,favorite:!chosen.favorite},function(error){if(error){text('film-message',error);return;}chosen.favorite=!chosen.favorite;text('favorite',chosen.favorite?'Remover favorito':'Favoritar');});};
- el('watch').onclick=function(){if(!chosen)return;var requestedViewer=viewer,requestedGeneration=playGeneration;el('watch').disabled=true;request('/api/title/'+chosen.id,null,function(error,fresh){el('watch').disabled=false;if(viewer!==requestedViewer||playGeneration!==requestedGeneration)return;if(error){text('film-message',error);return;}cancelAutoNext();autoCancelled=false;playGeneration++;chosen=fresh;playingViewer=viewer;hide('film',true);hide('player-panel',false);text('play-message','Conectando ao vídeo…');video.src='/api/video/'+chosen.id;video.onloadedmetadata=function(){if(!chosen.watched&&chosen.resumeMilliseconds>1000&&chosen.resumeMilliseconds<video.duration*1000-1000)video.currentTime=chosen.resumeMilliseconds/1000;text('play-message','');var playing=video.play();if(playing&&playing.catch)playing.catch(function(){text('play-message','Selecione Pausar / continuar para iniciar.');});};el('pause').focus();});};
- video.onerror=function(){if(window.cinevoPlaybackFailure)window.cinevoPlaybackFailure(video.error?video.error.code:0,chosen?chosen.id:null);};
+ el('watch').onclick=function(){if(!chosen)return;var requestedViewer=viewer,requestedGeneration=playGeneration;el('watch').disabled=true;request('/api/title/'+chosen.id,null,function(error,fresh){el('watch').disabled=false;if(viewer!==requestedViewer||playGeneration!==requestedGeneration)return;if(error){text('film-message',error);return;}cancelAutoNext();autoCancelled=false;playGeneration++;chosen=fresh;playingViewer=viewer;hide('film',true);hide('player-panel',false);text('play-message','Conectando ao vídeo…');converting=false;attemptedConversion=false;hide('compatible',!chosen.hasLocalFile);text('compatible','Converter no PC');video.src='/api/video/'+chosen.id;video.onloadedmetadata=function(){if(!chosen.watched&&chosen.resumeMilliseconds>1000&&chosen.resumeMilliseconds<video.duration*1000-1000)video.currentTime=chosen.resumeMilliseconds/1000;text('play-message','');var playing=video.play();if(playing&&playing.catch)playing.catch(function(){text('play-message','Selecione Pausar / continuar para iniciar.');});};el('pause').focus();});};
+ function switchFormat(convert){
+  if(!chosen||!chosen.hasLocalFile||el('player-panel').classList.contains('hidden'))return;
+  if(!video.error && video.currentTime>0)save();
+  converting=convert;
+  if(convert)attemptedConversion=true;
+  text('compatible',convert?'Usar original':'Converter no PC');
+  text('play-message',convert?'Preparando vídeo compatível no PC…':'Abrindo original…');
+  video.src=convert?'/api/compatible/'+chosen.id+'/index.m3u8':'/api/video/'+chosen.id;
+  video.load();
+  revealTransport();
+ }
+ el('compatible').onclick=function(){switchFormat(!converting);};
+ video.onerror=function(){
+  if(el('player-panel').classList.contains('hidden'))return;
+  if(!attemptedConversion&&!converting&&chosen&&chosen.hasLocalFile&&video.error&&[3,4].indexOf(video.error.code)>=0){
+   switchFormat(true);return;
+  }
+  if(converting){text('play-message','A TV não reproduziu a conversão em HLS. Use o original ou abra Diagnóstico.');revealTransport();return;}
+  if(window.cinevoPlaybackFailure)window.cinevoPlaybackFailure(video.error?video.error.code:0,chosen?chosen.id:null);};
  video.ontimeupdate=function(){if(Date.now()-lastSaved>5000){lastSaved=Date.now();save();}};video.onpause=function(){save();revealTransport();};video.onplay=revealTransport;video.onended=function(){save();var generation=playGeneration;if(!chosen)return;request('/api/next/'+chosen.id,null,function(error,next){if(error||!next||generation!==playGeneration||autoCancelled)return;var until=Date.now()+10000;hide('auto-next',false);function update(){var remaining=Math.max(0,Math.ceil((until-Date.now())/1000));text('auto-next-label','Próximo: '+next.title+' · '+remaining+' s');if(remaining===0){cancelAutoNext();chosen=next;el('watch').onclick();}}update();autoTimer=setInterval(update,250);},playingViewer);};
  function cancelAutoNext(){autoCancelled=true;if(autoTimer){clearInterval(autoTimer);autoTimer=null;}hide('auto-next',true);}
  el('cancel-auto-next').onclick=function(){cancelAutoNext();text('play-message','Reprodução automática cancelada.');};
@@ -45,9 +64,33 @@
   rows.textContent='';
   el('film-cover').src=selected.number!=null?'/api/season-cover/'+selected.coverId:movie.hasCover?'/api/cover/'+movie.id:'/brand.png';
   if(selected.number!=null)request('/api/season/'+selected.coverId,{},function(e,result){
+   if(!e&&result.episodes&&activeSeason===selected&&seriesParent===movie&&!episodeOpen)renderEpisodes(result.episodes);
    if(!e&&result.available&&activeSeason===selected&&seriesParent===movie&&!episodeOpen)el('film-cover').src='/api/season-cover/'+selected.coverId+'?v='+Date.now();
   });
-  selected.episodes.forEach(function(entry){rows.appendChild(episodeButton(entry,false));});
+  var meter=document.createElement('p'),episodes=document.createElement('div');
+  rows.appendChild(meter);
+  rows.appendChild(episodes);
+  function renderEpisodes(schedule){
+   var all={},count=0,watched=0;
+   selected.episodes.forEach(function(entry){all[entry.episode]=entry;});
+   schedule.forEach(function(ep){if(!all[ep.number])all[ep.number]={episode:ep.number,title:ep.name,date:ep.date};});
+   var last=Object.keys(all).reduce(function(max,n){return Math.max(max,+n);},0);
+   if(selected.number>0&&last<=300)for(var n=1;n<last;n++)if(!all[n])all[n]={episode:n};
+   episodes.textContent='';
+   Object.keys(all).sort(function(a,b){return a-b;}).forEach(function(key){
+    var episode=all[key];
+    count++;
+    if(episode.watched)watched++;
+    if(episode.id) episodes.appendChild(episodeButton(episode,false));
+    else {
+     var missing=document.createElement('p'),date=new Date(episode.date+'T00:00:00');
+     missing.textContent='E'+key+' · '+(episode.title||'Episódio '+key)+' · '+(date>new Date()?'Estreia em '+date.toLocaleDateString('pt-BR'):'Sem arquivo');
+     episodes.appendChild(missing);
+    }
+   });
+   meter.textContent=count?watched+' de '+count+' assistidos':'';
+  }
+  renderEpisodes([]);
   function group(items,label,source,expanded){
    if(!items.length)return;
    var details=document.createElement('details'),summary=document.createElement('summary');

@@ -6,6 +6,7 @@ function applyVisualStyle(value) {
   visualStyle=value;
   const root=document.documentElement;
   root.dataset.covers=value.covers;root.dataset.density=value.density;
+  root.dataset.light=String(!!value.lightMode);
   root.dataset.accent=value.accent || 'indigo';
   root.style.setProperty('--focus-glow',String(value.glow/100));
   root.dataset.glow=value.glow===0?'off':'on';
@@ -20,6 +21,7 @@ async function openAppearance(){
   const select=(label,name,options)=>{const wrap=node('label','smart-field',label),input=node('select');input.name=name;for(const [value,text] of options){const option=node('option','',text);option.value=value;input.append(option);}input.value=original[name];wrap.append(input);form.append(wrap);return input;};
   const covers=select('Tamanho das capas','covers',[['small','Pequenas'],['medium','Médias'],['large','Grandes']]);
   const density=select('Densidade da interface','density',[['compact','Compacta'],['comfortable','Confortável'],['spacious','Espaçosa']]);
+  const motion=select('Efeitos visuais','lightMode',[['false','Cinematográfico'],['true','Modo leve']]);
   const range=(label,name)=>{const wrap=node('label','smart-field'),title=node('span'),input=node('input');input.name=name;input.type='range';input.min=0;input.max=100;input.step=1;input.value=original[name];const update=()=>title.textContent=label+' · '+input.value+'%';input.addEventListener('input',update);update();wrap.append(title,input);form.append(wrap);return input;};
   const glow=range('Intensidade do brilho','glow'),volume=range('Volume dos cliques','clickVolume');
   const music = range('Música de fundo no PC', 'musicVolume');
@@ -37,7 +39,7 @@ async function openAppearance(){
     swatches.append(choice);
   }
   colorField.append(swatches);form.append(colorField);
-  const read=()=>({...original,covers:covers.value,density:density.value,glow:+glow.value,clickVolume:+volume.value,
+  const read=()=>({...original,lightMode:motion.value==='true',covers:covers.value,density:density.value,glow:+glow.value,clickVolume:+volume.value,
     musicVolume:+music.value, musicMuted:soundtrack.value==='true', accent:new FormData(form).get('accent') || 'indigo'});
   form.addEventListener('input',()=>applyVisualStyle(read()));
   view.body.append(node('p','meta','A música pausa durante filmes e trailers e quando você sai da janela. As preferências ficam salvas por perfil neste PC.'));

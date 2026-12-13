@@ -3,7 +3,7 @@ namespace Cinevo;
 public partial class MainWindow
 {
     private readonly SemaphoreSlim seasonLookup=new(1);
-    private readonly HashSet<string> seasonAttempts=[];
+    private readonly Dictionary<string,(DateTime Until,ScheduledEpisode[] Episodes)> episodeCache = [];
     private object SeriesHub(string id,string? viewer=null,bool savedOnly=false)
     {
         var profile=CheckViewer(viewer??library.ActiveViewer);
@@ -34,20 +34,37 @@ public partial class MainWindow
         if(command.Name=="series-hub")return SeriesHub(command.Id);
         if(command.Name!="series-season"||!webMovies.TryGetValue(command.Id,out var selected)||!library.Movies.Contains(selected))throw new InvalidDataException("Temporada indisponível.");
         var info=ImportedTitle.Describe(selected);var season=info.Season??1;
-        if(selected.SeasonPoster.Length>0&&File.Exists(selected.SeasonPoster))return new{available=true};
-        var credential=TmdbClient.ReadCredential();if(credential.Length==0)return new{available=false};
+        bool HasPoster() => selected.SeasonPoster.Length>0 && File.Exists(selected.SeasonPoster);
+        var credential=TmdbClient.ReadCredential();
+        if (credential.Length==0) return new { available=HasPoster() };
         await seasonLookup.WaitAsync(lifetime.Token);
         try {
             var key=SeriesCenter.Key(selected)+"|"+season;
-            if(!seasonAttempts.Add(key))return new{available=selected.SeasonPoster.Length>0};
+            if (episodeCache.TryGetValue(key,out var cache) && cache.Until>DateTime.UtcNow)
+                return new {available=HasPoster(),episodes=cache.Episodes};
             using var client=new TmdbClient(credential);
             var route=TmdbClient.RouteFromUrl(selected.TmdbUrl);
-            var details=route?.StartsWith("tv/")==true?await client.LookupLinkedAsync(string.Join('/',route.Split('/').Take(2))+"/season/"+season,lifetime.Token):await client.LookupAsync(info.Series+" Temporada "+season,selected.Year,lifetime.Token);
-            if(details==null)return new{available=false};
-            var path=await client.DownloadPosterAsync(details.Poster,TmdbClient.RouteFromUrl(details.Url)!,lifetime.Token);
-            foreach(var movie in SeriesCenter.Episodes(selected,library.Movies).Where(m=>(ImportedTitle.Describe(m).Season??1)==season))movie.SeasonPoster=path;
-            library.Save();return new{available=path.Length>0};
-        }catch(Exception ex) when(ex is IOException or System.Net.Http.HttpRequestException or InvalidDataException or OperationCanceledException){return new{available=false};}
+            var details = route?.StartsWith("tv/")==true
+                ? await client.LookupLinkedAsync(string.Join('/',route.Split('/').Take(2))+"/season/"+season,lifetime.Token,false)
+                : await client.LookupAsync(info.Series+" Temporada "+season,selected.Year,lifetime.Token,false,true);
+            var episodes = details?.Episodes ?? [];
+            episodeCache[key] = (DateTime.UtcNow.AddHours(episodes.Length>0?12:1),episodes);
+            if (!HasPoster() && details?.Poster.Length>0)
+            {
+                var path=await client.DownloadPosterAsync(details.Poster,TmdbClient.RouteFromUrl(details.Url)!,lifetime.Token);
+                if (path.Length>0)
+                {
+                    foreach(var movie in SeriesCenter.Episodes(selected,library.Movies).Where(m=>(ImportedTitle.Describe(m).Season??1)==season))
+                        movie.SeasonPoster=path;
+                    library.Save();
+                }
+            }
+            return new {available=HasPoster(),episodes};
+        }
+        catch(Exception ex) when(ex is IOException or System.Net.Http.HttpRequestException or InvalidDataException or OperationCanceledException)
+        {
+            return new {available=HasPoster(),episodes=episodeCache.GetValueOrDefault(SeriesCenter.Key(selected)+"|"+season).Episodes};
+        }
         finally{seasonLookup.Release();}
     }
     private async Task<byte[]?> ReadSeasonPosterAsync(string id)

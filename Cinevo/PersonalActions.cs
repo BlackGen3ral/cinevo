@@ -28,13 +28,29 @@ public partial class MainWindow
         switch (command.Name)
         {
             case "space-layout":
-                return new { viewer, space.Rows };
+                return new { viewer, rows = space.Layout(), space.Shelves };
+            case "space-shelf" when command.Id == viewer:
+                var shelf = JsonSerializer.Deserialize<PersonalSpace.Shelf>(command.Address ?? "",JsonSerializerOptions.Web);
+                if (shelf?.Name?.Trim().Length is not (>= 1 and <= 45) || shelf.Filter == null ||
+                    shelf.Filter.MinMinutes < 0 || shelf.Filter.MaxMinutes < 0 ||
+                    shelf.Filter.MaxMinutes > 0 && shelf.Filter.MinMinutes > shelf.Filter.MaxMinutes ||
+                    shelf.Filter.Score is < 0 or > 10 || space.Shelves.Count >= 12 ||
+                    space.Shelves.Values.Any(s=>s.Name.Equals(shelf.Name.Trim(),StringComparison.OrdinalIgnoreCase)))
+                    throw new InvalidDataException("Confira o nome e os filtros. Use nomes únicos e até 12 coleções inteligentes.");
+                var key = Guid.NewGuid().ToString("N");
+                SaveSpace(viewer,space with { Shelves = new(space.Shelves) { [key] = shelf with { Name=shelf.Name.Trim() } } });
+                break;
+            case "space-delete-shelf" when command.Id == viewer:
+                var remaining = new Dictionary<string,PersonalSpace.Shelf>(space.Shelves);
+                if (!remaining.Remove(command.Address ?? "")) throw new InvalidDataException("Coleção indisponível.");
+                SaveSpace(viewer,space with { Shelves=remaining, Rows=space.Rows.Where(r=>r.Id!=command.Address).ToArray() });
+                break;
             case "space-read":
                 return new { viewer, space.Rows, watchlist = space.OrderedMovies(library.Movies).Select(WebMovie).ToArray() };
             case "space-rows" when command.Id == viewer:
                 var rows = JsonSerializer.Deserialize<HomeRow[]>(command.Address ?? "", JsonSerializerOptions.Web);
-                if (rows == null || rows.Length != DefaultSpace.Rows.Length ||
-                    !DefaultSpace.Rows.All(r => rows.Any(row => row?.Id == r.Id)))
+                if (rows == null || rows.Length != space.Layout().Length ||
+                    !space.Layout().All(r => rows.Any(row => row?.Id == r.Id)))
                     throw new InvalidDataException("Confira as fileiras da biblioteca.");
                 SaveSpace(viewer, space with { Rows = rows });
                 break;

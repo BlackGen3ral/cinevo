@@ -149,20 +149,53 @@ async function openSeriesHub(movie, seasonNumber = undefined) {
       const heading = node('header', 'season-overview');
       const copy = node('div');
       copy.append(node('h3', '', seasonTitle));
-      if (season.episodes.length) {
-        const count = season.episodes.length;
-        copy.append(node('p', 'meta', count + (count === 1 ? ' episódio' : ' episódios') + ' · ' + downloaded + ' no PC · ' + watched + ' assistidos'));
-      }
+      const summary = node('p','meta');
+      const bar = node('progress','season-meter');
+      bar.setAttribute('aria-label','Progresso da temporada');
+      copy.append(summary,bar);
       heading.append(copy);
-      panel.append(heading);
-
-      if (season.episodes.length) {
-        const rows = node('div', 'season-episodes');
-        for (const entry of season.episodes) rows.append(episodeRow(entry));
-        panel.append(rows);
-      } else {
-        panel.append(node('p', 'series-empty', 'Nenhum episódio individual nesta temporada.'));
+      const rows = node('div','season-episodes');
+      panel.append(heading,rows);
+      const known = new Map(season.episodes.map(entry=>[entry.episode,entry]));
+      function updateEpisodes(schedule) {
+        const planned = new Map(schedule.map(ep=>[ep.number,ep]));
+        // Lacunas entre episódios locais também são úteis sem cadastro no TMDB.
+        const last = Math.max(0,...known.keys(),...planned.keys());
+        if (season.number > 0 && last <= 300)
+          for (let n=1;n<last;n++)
+            if (!known.has(n) && !planned.has(n)) planned.set(n,{number:n});
+        const numbers = [...new Set([...known.keys(),...planned.keys()])].sort((a,b)=>a-b);
+        const playable = season.episodes.filter(ep=>ep.canPlay).length;
+        summary.textContent = numbers.length ? watched + ' de ' + numbers.length + ' assistidos · ' +
+          downloaded + ' no PC · ' + (numbers.length - playable) + ' sem vídeo' : 'Sem episódios individuais';
+        bar.hidden = !numbers.length;
+        bar.max = numbers.length || 1;
+        bar.value = watched;
+        const now = new Date();
+        now.setHours(0,0,0,0);
+        for (const number of numbers) {
+          const entry = known.get(number);
+          const ep = planned.get(number);
+          let row = rows.querySelector('[data-episode="' + number + '"]');
+          if (!row) {
+            row = entry ? episodeRow(entry) : node('article','episode-row pending-episode');
+            row.dataset.episode = number;
+            if (!entry) row.append(node('span','episode-number','E'+String(number).padStart(2,'0')),node('div','episode-content'));
+            const next = [...rows.children].find(child=>+child.dataset.episode>number);
+            rows.insertBefore(row,next || null);
+          }
+          const body = row.querySelector('.episode-content');
+          if (ep?.name && (!entry || episodeTitle(entry)==='Episódio '+number))
+            (body.querySelector('strong') || body.appendChild(node('strong'))).textContent = ep.name;
+          if (!entry && !ep.name && !body.querySelector('strong')) body.append(node('strong','','Episódio '+number));
+          if (!entry?.canPlay) {
+            const date = new Date(ep?.date + 'T00:00:00');
+            const status = body.querySelector('.episode-availability') || body.appendChild(node('small','episode-availability'));
+            status.textContent = date > now ? 'Estreia em ' + date.toLocaleDateString('pt-BR') : entry?.isOnline ? 'Na origem · sem vídeo no PC' : 'Sem arquivo';
+          }
+        }
       }
+      updateEpisodes([]);
       sourceSection('Fontes da temporada', season.sources, !season.episodes.length, true);
       sourceSection('Outras versões dos episódios', season.alternatives);
       sourceSection('Outros vídeos', season.extras, !season.episodes.length);
@@ -185,6 +218,7 @@ async function openSeriesHub(movie, seasonNumber = undefined) {
       }
       loadArt();
       transferAction('series-season', season.coverId).then(result => {
+        if (heading.isConnected && result.episodes?.length) updateEpisodes(result.episodes);
         if (result.available && heading.isConnected) loadArt();
       }).catch(() => {});
     }

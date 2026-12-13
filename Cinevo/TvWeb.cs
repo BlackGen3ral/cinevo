@@ -11,7 +11,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 namespace Cinevo;
-internal sealed class TvWeb(Func<string,int,string?,Task<object>> catalog,Func<string,Task<byte[]?>> cover,Func<string,Task<string?>> video,Func<string,long,long,bool?,string?,Task> progress,Func<string,string?,Task<object?>>? details=null,Func<string,string?,string?,Task<object?>>? extra=null,Func<string,Task<byte[]?>>? seasonCover=null,Func<string,int,string?,Task<object>>? imports=null,Func<TvMediaCommand,string,Task<object?>>? download=null,Func<string,long,CancellationToken,Task<byte[]?>>? preview=null,Func<string,Task<byte[]?>>? avatar=null)
+internal sealed class TvWeb(Func<string,int,string?,Task<object>> catalog,Func<string,Task<byte[]?>> cover,Func<string,Task<string?>> video,Func<string,long,long,bool?,string?,Task> progress,Func<string,string?,Task<object?>>? details=null,Func<string,string?,string?,Task<object?>>? extra=null,Func<string,Task<byte[]?>>? seasonCover=null,Func<string,int,string?,Task<object>>? imports=null,Func<TvMediaCommand,string,Task<object?>>? download=null,Func<string,long,CancellationToken,Task<byte[]?>>? preview=null,Func<string,Task<byte[]?>>? avatar=null,
+    Func<string,int?,CancellationToken,Task<byte[]?>>? convert=null)
 {
     private WebApplication? app;
     private readonly ConcurrentDictionary<string,DateTime> sessions=new();
@@ -83,6 +84,26 @@ internal sealed class TvWeb(Func<string,int,string?,Task<object>> catalog,Func<s
         app.MapGet("/api/list",async(string? search,int? page,string? profile)=>Results.Json(await catalog((search??"")[..Math.Min(300,(search??"").Length)],Math.Clamp(page??1,1,100000),profile)));
         app.MapGet("/api/title/{id}",async(string id,string? profile)=>details!=null&&await details(id,profile) is {} data?Results.Json(data):Results.NotFound());
         app.MapGet("/api/cover/{id}",async(string id)=>await cover(id) is {} bytes?Results.Bytes(bytes,bytes[0]==0xff?"image/jpeg":bytes[0]==0x89?"image/png":"image/webp"):Results.NotFound());
+        if (convert != null)
+        {
+            app.MapGet("/api/compatible/{id}/{part}", async Task<IResult> (string id, string part, HttpContext context) =>
+            {
+                var path = await video(id);
+                if (path == null || !Path.IsPathFullyQualified(path) || !File.Exists(path)) return Results.NotFound();
+                int? index = null;
+                if (part != "index.m3u8")
+                {
+                    if (!part.EndsWith(".ts",StringComparison.Ordinal) || !int.TryParse(part[..^3],out var number) || number < 0)
+                        return Results.NotFound();
+                    index = number;
+                }
+                using var stop = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted,app.Lifetime.ApplicationStopping);
+                var bytes = await convert(path,index,stop.Token);
+                if (bytes == null) return Results.NotFound();
+                return index == null ? Results.Bytes(bytes,"application/vnd.apple.mpegurl") :
+                    Results.Bytes(bytes,"video/mp2t",enableRangeProcessing:true);
+            });
+        }
         app.MapGet("/api/video/{id}",async(string id)=>await video(id) is {} path?RemoteFiles.IsPublicHttps(path)?Results.Redirect(path):Results.File(path,ContentType(path),enableRangeProcessing:true):Results.NotFound());
         app.MapPost("/api/progress/{id}",async(string id,HttpContext context)=>{var input=await context.Request.ReadFromJsonAsync<TvProgress>();if(input==null||input.Position<0||input.Duration<0||input.Duration>1000000000||input.Position>input.Duration+1000)return Results.BadRequest();await progress(id,input.Position,input.Duration,input.Favorite,context.Request.Query["profile"].ToString());return Results.NoContent();});
         await app.StartAsync(token);Port=new Uri(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single().Replace("[::]","127.0.0.1")).Port;

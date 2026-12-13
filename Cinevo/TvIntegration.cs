@@ -30,7 +30,8 @@ public partial class MainWindow
                     if(operation=="next"){var following=ImportedTitle.NextEpisode(m,library.Movies.Where(v=>!v.ImportedOnly));return following==null?null:WebMovieFor(following,CheckViewer(string.IsNullOrEmpty(profile)?null:profile));}
                     if(operation=="series")return SeriesHub(id,CheckViewer(string.IsNullOrEmpty(profile)?null:profile),!m.ImportedOnly);
                     return await SeriesActionAsync(new("series-season",id,null,false));
-                }).Task.Unwrap(),ReadSeasonPosterAsync,(search,page,profile)=>Dispatcher.InvokeAsync(()=>WebCatalog("imports",search,page,24,null,null,CheckViewer(string.IsNullOrEmpty(profile)?null:profile))).Task.Unwrap(),(command,session)=>Dispatcher.InvokeAsync(()=>TvDownloadAsync(command,session)).Task.Unwrap(),ReadTimelinePreview,ReadProfilePhotoAsync);
+                }).Task.Unwrap(),ReadSeasonPosterAsync,(search,page,profile)=>Dispatcher.InvokeAsync(()=>WebCatalog("imports",search,page,24,null,null,CheckViewer(string.IsNullOrEmpty(profile)?null:profile))).Task.Unwrap(),(command,session)=>Dispatcher.InvokeAsync(()=>TvDownloadAsync(command,session)).Task.Unwrap(),ReadTimelinePreview,ReadProfilePhotoAsync,
+                new TvConverter(Path.Combine(AppContext.BaseDirectory,"vlc")).ConvertAsync);
             try{await server.StartAsync(lifetime.Token);}catch{server.Stop();throw;}tv=server;library.EnableTv=true;library.Save();
         }
         if(command.Name=="tv-code")tv?.Rotate();

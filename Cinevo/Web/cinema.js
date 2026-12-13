@@ -1,5 +1,5 @@
 const coverFlights=new WeakMap();let coverTransition=null;
-function motionAllowed(){return !matchMedia('(prefers-reduced-motion: reduce)').matches;}
+function motionAllowed(){return document.documentElement.dataset.light !== 'true' && !matchMedia('(prefers-reduced-motion: reduce)').matches;}
 async function openWithCover(movie,source){
   if(movie.mediaType==='series'||!source?.complete||!source.naturalWidth||!document.startViewTransition||!motionAllowed()){showDetails(movie);return;}
   if(coverTransition)coverTransition.skipTransition();

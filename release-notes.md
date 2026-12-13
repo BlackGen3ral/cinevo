@@ -1,11 +1,12 @@
 ## Melhorias
 
-- Quero assistir por perfil, com ordem personalizada e indicação de quais títulos estão no PC.
-- Personalize a ordem e a visibilidade das fileiras da página inicial.
-- O player lembra idiomas identificados por série, aceita atalhos personalizados e permite marcar o fim da abertura por temporada.
-- Downloads mostram a média recente, o tempo sem avanço e o estado da fila e dos pares.
-- Reconecte vídeos movidos para outra pasta sem perder favoritos e progresso. Revise os vínculos antes de confirmar.
+- A iluminação acompanha o destaque e as ações aparecem ao passar o mouse ou focar uma capa. O modo leve reduz efeitos e animações.
+- Salve filtros como fileiras no início de cada perfil. “Para ver hoje” reúne filmes de até 100 minutos disponíveis no PC e ainda não assistidos.
+- Escolha a versão do filme na ficha e confira resolução, idioma, tamanho e pasta quando disponíveis.
+- Acompanhe cada temporada com progresso, episódios disponíveis e lacunas ou datas informadas pelo TMDB.
+- Use Selecionar para adicionar vários títulos a uma coleção, marcar como assistidos ou remover da biblioteca sem apagar vídeos.
+- Na TV com suporte a HLS, use Converter no PC para reproduzir vídeos locais incompatíveis.
 
 ## Correções
 
-- O botão de aplicar limites da fila deixou de sugerir que o qBittorrent é obrigatório.
+- A lista prioriza as capas próximas da tela e recupera a posição ao fechar a ficha.

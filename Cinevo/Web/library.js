@@ -40,7 +40,9 @@
   const watch = button('Quero assistir', 'secondary', () => editPersonalRows(true));
   watch.dataset.icon = 'list';
   tabs.append(watch);
-  actions.append(folder, organize, covers, customize);
+  const select = button('Selecionar','secondary',beginBatch);
+  select.dataset.icon='list';
+  actions.append(folder, organize, covers, customize, select);
   dashboard.append(tabs, actions);
   window.updateLibraryHome = data => {
     dashboard.hidden = state.section !== 'library';
@@ -51,6 +53,7 @@
     for (const tab of tabs.querySelectorAll('[data-library-type]'))
       tab.setAttribute('aria-pressed', String(tab.dataset.libraryType === state.type));
     imported.setAttribute('aria-pressed', String(state.site === 'imported'));
+    select.hidden = state.site === 'imported';
   };
 })();
 
@@ -120,10 +123,21 @@ const homeLabels = {
 function renderPersonalRows(data, showShelf) {
   const items = { returning: data.returning, 'next-episodes': data.nextEpisodes,
     watchlist: data.watchlist, 'recent-downloads': data.recentDownloads, favorites: data.favorites };
+  const savedRows = new Map((data.smartRows || []).map(row=>[row.id,row]));
+  for (const row of savedRows.values()) items[row.id] = row.items;
   for (const { id, visible } of data.homeRows || []) {
     if (!visible || !items[id]?.length) continue;
-    showShelf(id, homeLabels[id], items[id], true);
+    const smart = savedRows.get(id);
+    showShelf(id, smart?.name || homeLabels[id], items[id], true);
     const shelf = shelves.get(id);
+    if (smart && !shelf.querySelector('.see-shelf')) {
+      const all = button('Ver todos','secondary see-shelf',()=>{
+        const {filter,local,unwatched,moviesOnly} = smart.shelf;
+        smartFilters={...filter,local,unwatched,moviesOnly};
+        refresh();
+      });
+      shelf.querySelector('.shelf-heading h2').after(all);
+    }
     if (id === 'returning') {
       const heading = shelf.querySelector('h2');
       const count = heading.querySelector('span') || node('span', 'library-count');
@@ -199,8 +213,16 @@ async function editPersonalRows(watch) {
           toggle.type = 'checkbox';
           toggle.checked = entry.visible;
           toggle.onchange = () => { entry.visible = toggle.checked; save.disabled = false; };
-          label.append(toggle, node('span','',homeLabels[entry.id]));
+          const smart = data.shelves?.[entry.id];
+          label.append(toggle, node('span','',smart?.name || homeLabels[entry.id]));
           row.append(label);
+          if (smart) row.append(button('Excluir fileira','secondary',()=>{
+            confirmRemoval('Excluir fileira?',smart.name + ' sai do início. Os filmes continuam na biblioteca.',async()=>{
+              await transferAction('space-delete-shelf',data.viewer,entry.id);
+              view.dialog.close();
+              await refresh(false,true);
+            });
+          }));
         }
         for (const step of [-1,1]) {
           const move = button(step < 0 ? '↑' : '↓', 'secondary space-move', () => {
@@ -209,7 +231,7 @@ async function editPersonalRows(watch) {
             save.disabled = false;
             draw(target, step);
           });
-          move.setAttribute('aria-label',(step < 0 ? 'Subir ' : 'Descer ') + (entry.title || homeLabels[entry.id]));
+          move.setAttribute('aria-label',(step < 0 ? 'Subir ' : 'Descer ') + (entry.title || data.shelves?.[entry.id]?.name || homeLabels[entry.id]));
           move.disabled = !entries[i + step];
           row.append(move);
         }
@@ -217,7 +239,7 @@ async function editPersonalRows(watch) {
       });
       if (focus != null) {
         const row = list.children[focus - start];
-        const desired = row.children[delta < 0 ? 1 : 2];
+        const desired = row.querySelectorAll('.space-move')[delta < 0 ? 0 : 1];
         (desired.disabled ? row.querySelector('.space-move:enabled') : desired)?.focus();
       }
     }
@@ -264,3 +286,163 @@ for (const control of document.querySelectorAll('.reconnect-videos')) control.on
   });
   view.body.append(node('p','meta','Escolha a nova pasta antes de adicioná-la à biblioteca. Confira os caminhos antes de confirmar. Só aparecem arquivos com nome e tamanho iguais, sem duplicatas. Os vídeos ficam no lugar.'),search,results);
 };
+
+function colorHero(image) {
+  if (!image.isConnected || document.documentElement.dataset.light === 'true') return;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 12;
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  context.drawImage(image,0,0,12,12);
+  const pixels = context.getImageData(0,0,12,12).data;
+  const color = [0,0,0];
+  let total = 0;
+  for (let i=0;i<pixels.length;i+=4) {
+    const [r,g,b] = pixels.subarray(i,i+3);
+    const weight = (Math.max(r,g,b)-Math.min(r,g,b)) ** 2;
+    for (let c=0;c<3;c++) color[c]+=pixels[i+c]*weight;
+    total+=weight;
+  }
+  if (total) document.documentElement.style.setProperty('--scene','rgb('+color.map(v=>Math.round(v/total)).join(',')+')');
+}
+
+async function openFromShelf(movie,button) {
+  const y = window.scrollY;
+  const rail = button.closest('.rail');
+  const left = rail?.scrollLeft;
+  const section = state.section;
+  const restore = () => requestAnimationFrame(()=>{
+    if (state.section !== section || document.querySelector('dialog[open]')) return;
+    const target = button.isConnected ? button : document.querySelector('[data-movie="'+movie.id+'"] .poster-button');
+    target?.focus({preventScroll:true});
+    if (rail?.isConnected) rail.scrollLeft=left;
+    window.scrollTo({top:y,behavior:'instant'});
+  });
+  const onOpen = event => {
+    // A classe da série é adicionada depois de showModal().
+    const selector = movie.mediaType==='series' ? 'dialog.smart-dialog' : 'dialog#details';
+    if (event.newState !== 'open' || !event.target.matches(selector)) return;
+    document.removeEventListener('beforetoggle',onOpen,true);
+    event.target.addEventListener('close',restore,{once:true});
+  };
+  document.addEventListener('beforetoggle',onOpen,true);
+  try { await openWithCover(movie,button.querySelector('img')); }
+  finally { document.removeEventListener('beforetoggle',onOpen,true); }
+}
+
+async function showEditions(movie,container) {
+  try {
+    const versions = await transferAction('editions',movie.id);
+    if (!container.isConnected || versions.length < 2) return;
+    const field = node('label','edition-picker');
+    const select = node('select');
+    select.setAttribute('aria-label','Versão do filme');
+    versions.forEach((entry,index)=>{
+      const tags = [entry.movie.resolution,entry.audio,entry.bytes ? storageSize(entry.bytes) : '',
+        entry.movie.hasLocalFile ? '' : 'Arquivo ausente',entry.file].filter(Boolean);
+      const option = node('option','',tags.join(' · '));
+      option.value=String(index);
+      option.selected=entry.movie.id===movie.id;
+      select.append(option);
+    });
+    select.onchange=()=>{
+      showDetails(versions[+select.value].movie);
+      $('#details').scrollTop=0;
+    };
+    field.append(node('span','',versions.length+' versões no PC'),select,
+      node('small','',versions[select.selectedIndex].folder));
+    container.insertBefore(field,container.querySelector('.actions'));
+  } catch (error) { if(container.isConnected) container.append(node('small','',error.message)); }
+}
+
+let batchOwner;
+const batchIds = new Set();
+const batchBar = node('div','batch-bar');
+batchBar.hidden = true;
+const batchCount = node('strong');
+const batchCollection = node('input');
+batchCollection.placeholder = 'Nome da coleção';
+batchCollection.maxLength=60;
+batchCollection.setAttribute('aria-label',batchCollection.placeholder);
+const batchStatus = node('small');
+batchStatus.setAttribute('role','status');
+batchBar.append(batchCount,batchCollection,
+  button('Adicionar à coleção','primary',()=>reviewBatch('collection')),
+  button('Marcar assistidos','secondary',()=>reviewBatch('watched')),
+  button('Remover da biblioteca','secondary',()=>reviewBatch('remove')),
+  button('Cancelar','secondary',finishBatch),batchStatus);
+document.body.append(batchBar);
+
+function beginBatch() {
+  if (!firstPage?.desktopViewer || state.site==='imported') return;
+  batchOwner=firstPage.desktopViewer;
+  batchBar.hidden=false;
+  document.body.classList.add('selecting');
+  highlightSelection();
+}
+
+function finishBatch() {
+  batchOwner=null;
+  batchIds.clear();
+  document.body.classList.remove('selecting');
+  batchBar.hidden=true;
+  batchStatus.textContent=batchCollection.value='';
+  for (const card of document.querySelectorAll('.card.batch-selected')) card.classList.remove('batch-selected');
+  for (const control of document.querySelectorAll('.poster-button[aria-pressed]')) control.removeAttribute('aria-pressed');
+}
+
+function highlightSelection() {
+  batchCount.textContent=batchIds.size+' / 100';
+  for (const card of document.querySelectorAll('#rows .card')) {
+    const active=batchIds.has(card.dataset.movie);
+    card.classList.toggle('batch-selected',active);
+    card.querySelector('.poster-button')?.setAttribute('aria-pressed',String(active));
+  }
+}
+
+$('#rows').addEventListener('click',event=>{
+  const card = event.target.closest('.card');
+  if (!batchOwner || !card) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  const id=card.dataset.movie;
+  batchStatus.textContent='';
+  if (card.dataset.imported==='true') batchStatus.textContent='Adicione o título à biblioteca primeiro.';
+  else if (batchIds.has(id)) batchIds.delete(id);
+  else if (batchIds.size<100) batchIds.add(id);
+  else batchStatus.textContent='Selecione até 100 capas por vez.';
+  highlightSelection();
+},true);
+
+async function reviewBatch(action) {
+  if (!batchIds.size) {batchStatus.textContent='Selecione as capas na biblioteca.';return;}
+  const owner=batchOwner;
+  const collection=batchCollection.value.trim();
+  if (action==='collection' && !collection) {batchCollection.focus();return;}
+  const ids=[...batchIds];
+  const groupVersions=!smartFilters.duplicates;
+  const labels={collection:'Adicionar à coleção',watched:'Marcar como assistidos',remove:'Remover da biblioteca'};
+  try {
+    const preview=await smartCall('batch',owner,{action:'preview',ids,groupVersions});
+    if (owner!==batchOwner) return;
+    const description=preview.count+' registros da biblioteca. '+(groupVersions?'Inclui todas as versões dos filmes selecionados. ':'')+
+      'Séries incluem todos os episódios e temporadas salvos. '+
+      (action==='collection'?'Coleção · '+collection:action==='remove'?'Os arquivos ficam no PC.':'O progresso dos títulos selecionados será concluído.');
+    confirmRemoval(labels[action]+'?',description,async()=>{
+      await smartCall('batch',owner,{action,ids,collection,groupVersions});
+      finishBatch();
+      await refresh(false,true);
+    },labels[action]);
+  } catch(error) { batchStatus.textContent=error.message; }
+}
+
+function updateBatchContext(data,filtered) {
+  if (batchOwner && (batchOwner!==data.desktopViewer || state.section!=='library' || state.site==='imported')) finishBatch();
+  const dashboard=$('#library-dashboard');
+  let clear=dashboard.querySelector('.reset-rules');
+  if (!clear) {
+    clear=button('Limpar filtros ×','secondary reset-rules',()=>{smartFilters={};refresh();});
+    dashboard.querySelector('.library-tabs').append(clear);
+  }
+  clear.hidden=!filtered;
+}
