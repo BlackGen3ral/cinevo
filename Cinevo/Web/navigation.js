@@ -8,6 +8,9 @@
  }
  const toggle=document.getElementById('sidebar-toggle');function toggleIcon(){const collapsed=document.documentElement.classList.contains('sidebar-collapsed');wrap(toggle,collapsed?'Expandir menu lateral':'Recolher menu',''+(collapsed?'menu':'collapse'));}
  toggleIcon();new MutationObserver(toggleIcon).observe(document.documentElement,{attributes:true,attributeFilter:['class']});
+ const heading=node('div','sidebar-brand');
+ sidebar.prepend(heading);
+ heading.append(sidebar.querySelector('.brand'),toggle);
  const tip=node('div','nav-tooltip');tip.id='sidebar-tip';tip.hidden=true;tip.setAttribute('role','tooltip');document.body.append(tip);let target=null,tipTimer;
  function hide(){clearTimeout(tipTimer);if(target)target.removeAttribute('aria-describedby');target=null;tip.hidden=true;}
  function show(control){clearTimeout(tipTimer);if(!document.documentElement.classList.contains('sidebar-collapsed')||!control?.dataset.sidebarLabel){hide();return;}target=control;tip.textContent=control.dataset.sidebarLabel;tip.hidden=false;control.setAttribute('aria-describedby',tip.id);position();tipTimer=setTimeout(hide,1800);}

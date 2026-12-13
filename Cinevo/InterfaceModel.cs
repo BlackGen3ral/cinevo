@@ -1,8 +1,9 @@
 namespace Cinevo;
-public sealed record VisualStyle(string Covers="medium",int Glow=65,int ClickVolume=30,string Density="comfortable",int ImportCoverWidth=0,string Accent="indigo")
+public sealed record VisualStyle(string Covers="medium",int Glow=65,int ClickVolume=30,string Density="comfortable",int ImportCoverWidth=0,string Accent="indigo",
+    int MusicVolume=14, bool MusicMuted=false)
 {
  public bool Valid()=>Covers is "small" or "medium" or "large"&&Glow is >=0 and <=100&&ClickVolume is >=0 and <=100&&Density is "compact" or "comfortable" or "spacious"&&(ImportCoverWidth==0||ImportCoverWidth is >=124 and <=280)
-    && Accent is "indigo" or "blue" or "violet" or "teal" or "amber" or "rose";
+    && MusicVolume is >=0 and <=100 && Accent is "indigo" or "blue" or "violet" or "teal" or "amber" or "rose";
 }
 internal sealed class TransferArtworkIndex
 {

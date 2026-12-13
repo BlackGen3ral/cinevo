@@ -11,8 +11,16 @@ public partial class MainWindow
    if(!int.TryParse(command.Address,out var width)||width is <124 or >280)throw new InvalidDataException("Escolha um tamanho de capa válido.");
    var profile=CheckViewer(command.Id??library.ActiveViewer);var current=(VisualStyle)VisualInfo(profile);library.VisualStyles.TryGetValue(profile,out var old);var next=current with{ImportCoverWidth=width};library.VisualStyles[profile]=next;try{library.Save();}catch{if(old==null)library.VisualStyles.Remove(profile);else library.VisualStyles[profile]=old;throw;}return Task.FromResult<object?>(next);
   }
-  if(command.Name!="visual-save")throw new InvalidDataException("Preferência inválida.");
-  var value=JsonSerializer.Deserialize<VisualStyle>(command.Address??"{}",new JsonSerializerOptions(JsonSerializerDefaults.Web))??new();if(!value.Valid())throw new InvalidDataException("Confira as preferências de aparência e sons.");
+  VisualStyle value;
+  if (command.Name == "visual-mute" && bool.TryParse(command.Address, out var muted))
+  {
+      var current = (VisualStyle)VisualInfo();
+      value = current with { MusicMuted = muted, MusicVolume = !muted && current.MusicVolume == 0 ? 14 : current.MusicVolume };
+  }
+  else if (command.Name == "visual-save")
+      value = JsonSerializer.Deserialize<VisualStyle>(command.Address??"{}",new JsonSerializerOptions(JsonSerializerDefaults.Web))??new();
+  else throw new InvalidDataException("Preferência inválida.");
+  if(!value.Valid())throw new InvalidDataException("Confira as preferências de aparência e sons.");
   var id=library.ActiveViewer;library.VisualStyles.TryGetValue(id,out var previous);library.VisualStyles[id]=value;
   try{library.Save();}catch{if(previous==null)library.VisualStyles.Remove(id);else library.VisualStyles[id]=previous;throw;}
   return Task.FromResult<object?>(value);

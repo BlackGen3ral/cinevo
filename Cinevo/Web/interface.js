@@ -11,6 +11,7 @@ function applyVisualStyle(value) {
   root.dataset.glow=value.glow===0?'off':'on';
   applyImportCoverWidth(window.getImportCoverWidth());
   window.CinevoControls?.setVolume(value.clickVolume);
+  window.CinevoMusic?.configure(value);
 }
 window.refreshVisualPrefs=async()=>applyVisualStyle(await transferAction('visual-read'));
 async function openAppearance(){
@@ -21,6 +22,9 @@ async function openAppearance(){
   const density=select('Densidade da interface','density',[['compact','Compacta'],['comfortable','Confortável'],['spacious','Espaçosa']]);
   const range=(label,name)=>{const wrap=node('label','smart-field'),title=node('span'),input=node('input');input.name=name;input.type='range';input.min=0;input.max=100;input.step=1;input.value=original[name];const update=()=>title.textContent=label+' · '+input.value+'%';input.addEventListener('input',update);update();wrap.append(title,input);form.append(wrap);return input;};
   const glow=range('Intensidade do brilho','glow'),volume=range('Volume dos cliques','clickVolume');
+  const music = range('Música de fundo no PC', 'musicVolume');
+  const soundtrack = select('Trilha ambiente', 'musicMuted', [['false','Tocar ao navegar'],['true','Silenciada']]);
+  music.addEventListener('input', () => { if (+music.value) soundtrack.value = 'false'; });
   const colorField=node('fieldset','accent-field');
   colorField.append(node('legend','','Cor dos botões'));
   const swatches=node('div','accent-swatches');
@@ -34,9 +38,9 @@ async function openAppearance(){
   }
   colorField.append(swatches);form.append(colorField);
   const read=()=>({...original,covers:covers.value,density:density.value,glow:+glow.value,clickVolume:+volume.value,
-    accent:new FormData(form).get('accent') || 'indigo'});
+    musicVolume:+music.value, musicMuted:soundtrack.value==='true', accent:new FormData(form).get('accent') || 'indigo'});
   form.addEventListener('input',()=>applyVisualStyle(read()));
-  view.body.append(node('p','meta','Prévia imediata. O brilho mantém o contorno de foco visível. As preferências ficam salvas neste PC por perfil e são aplicadas também no modo TV ao conectar.'));
+  view.body.append(node('p','meta','A música pausa durante filmes e trailers e quando você sai da janela. As preferências ficam salvas por perfil neste PC.'));
   const sample=button('Ouvir clique','secondary',()=>window.CinevoControls?.previewSound?.());view.body.append(sample);
   let saved=false;view.dialog.addEventListener('close',()=>{if(!saved)applyVisualStyle(original);});
   smartSubmit(form,'Salvar aparência',async()=>{applyVisualStyle(await transferAction('visual-save',null,JSON.stringify(read())));saved=true;view.dialog.close();},view.status);

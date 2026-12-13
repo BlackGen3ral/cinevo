@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="/desktop-player.css">
   <link rel="stylesheet" href="/movie-editor.css">
   <link rel="stylesheet" href="/surfaces.css">
+  <link rel="stylesheet" href="/lounge.css">
   <script src="/cinevo.js" defer></script>
   <script src="/settings.js" defer></script>
   <script src="/downloads.js" defer></script>
@@ -25,6 +26,7 @@
   <script src="/account.js" defer></script>
   <script src="/features.js" defer></script>
   <script src="/cinema.js" defer></script>
+  <script src="/music.js" defer></script>
   <script src="/interface.js" defer></script>
   <script src="/glass.js" defer></script>
   <script src="/history.js" defer></script>
@@ -35,6 +37,7 @@
   <script src="/desktop-player.js" defer></script>
 </head>
 <body>
+  <div class="intro" aria-hidden="true"><img src="/cinevo.png" alt=""><span>Cinevo</span></div>
   <a class="skip-link" href="#main">Ir para o conteúdo</a>
   <aside class="sidebar" aria-label="Navegação do Cinevo">
     <button class="brand" data-section="library" aria-label="Cinevo, início"><img src="/cinevo.png" alt="" width="34" height="34"><span>Cinevo</span></button>
@@ -62,6 +65,9 @@
   <header class="topbar">
     <span id="current-section">Minha biblioteca</span>
     <div class="tools">
+      <button id="music-toggle" type="button" aria-label="Música de fundo" aria-pressed="false" disabled>
+        <span aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+      </button>
       <label class="search" data-icon="search"><input id="search" type="search" placeholder="Buscar na coleção" aria-label="Buscar na coleção" aria-keyshortcuts="Control+K"><kbd aria-hidden="true">Ctrl K</kbd></label>
       <div id="view-controls" class="view-controls" role="group" aria-label="Exibição dos títulos">
         <button type="button" data-view="grid" data-icon="grid" aria-pressed="true" aria-label="Grade de capas" title="Grade de capas"></button>
@@ -191,13 +197,24 @@
     </div>
     <section id="news-current" class="news-panel" role="tabpanel" aria-labelledby="news-current-tab">
       <div class="news-release">
-        <h3>Cinevo 0.1.83</h3>
+        <h3>Cinevo 0.1.84</h3>
         <span class="news-beta">Beta</span>
       </div>
       <div class="news-groups">
+        <section class="news-category" data-kind="added">
+          <h4>Recursos adicionados</h4>
+          <ul>
+            <li>Nova abertura, destaque panorâmico com tempo restante e capas horizontais em Continue assistindo.</li>
+            <li>Música ambiente com volume por perfil e pausa automática durante filmes e trailers.</li>
+            <li>O catálogo reutiliza a ordenação ao carregar mais páginas.</li>
+          </ul>
+        </section>
         <section class="news-category" data-kind="fixed">
           <h4>Correções</h4>
-          <ul><li>Os controles do player somem ao entrar em tela cheia durante a reprodução e voltam ao mover o mouse.</li></ul>
+          <ul>
+            <li>O destaque volta ao limpar a busca e as fileiras da biblioteca permanecem ao carregar mais títulos.</li>
+            <li>As animações de fundo pausam durante a reprodução.</li>
+          </ul>
         </section>
       </div>
     </section>

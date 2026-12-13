@@ -133,6 +133,35 @@ public partial class MainWindow
 
     private sealed record ImportRow(LibrarySearch.Entry Entry, ImportedTitle Kind, string Site, object Key);
     private (int Revision, Task<ImportRow[]>? Rows) importRows;
+    private sealed record SiteCount(string Name, int Count);
+    private sealed record ImportView(Movie[] Titles, SiteCount[] Sites);
+    private (int Revision, string? Site, string? Type, Task<ImportView> View)? importView;
+
+    // Keep only the active ordering. All pages in a refresh share the same snapshot.
+    private Task<ImportView> ReadImportViewAsync(string? site, string? type)
+    {
+        if (importView is { } cached && cached.Revision == webRevision &&
+            cached.Site == site && cached.Type == type && !cached.View.IsFaulted)
+            return cached.View;
+
+        var rows = ReadImportRowsAsync();
+        var view = Task.Run(async () =>
+        {
+            var snapshot = await rows;
+            var sites = snapshot.GroupBy(item => item.Site).OrderBy(group => group.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(group => new SiteCount(group.Key, group.Count())).ToArray();
+            var titles = snapshot.Where(item => string.IsNullOrEmpty(site) || item.Site == site)
+                .Where(item => string.IsNullOrEmpty(type) || item.Kind.Type == type)
+                .GroupBy(item => item.Key).Select(group => group.MaxBy(row => (row.Entry.ImportPriority, row.Entry.Added))!)
+                .OrderBy(item => item.Site, StringComparer.OrdinalIgnoreCase).ThenBy(item => item.Kind.Type)
+                .ThenBy(item => item.Kind.Series, StringComparer.CurrentCultureIgnoreCase)
+                .ThenBy(item => item.Kind.Season ?? -1).ThenBy(item => item.Kind.Episode ?? -1)
+                .ThenByDescending(item => item.Entry.Added).Select(item => item.Entry.Movie).ToArray();
+            return new ImportView(titles, sites);
+        });
+        importView = (webRevision, site, type, view);
+        return view;
+    }
 
     private Task<ImportRow[]> ReadImportRowsAsync()
     {
@@ -153,37 +182,30 @@ public partial class MainWindow
     private async Task<object> WebCatalog(string section, string search, int page, int limit, string? site, string? type, string? viewer=null)
     {
         var profile=CheckViewer(viewer??library.ActiveViewer);
-        var saved = library.Movies.Where(movie => !movie.ImportedOnly).ToList();
-        var imports = library.Movies.Where(movie => movie.IsOnline).ToList();
         var libraryImports = section == "library" && site == "imported";
-        var importGroups = section == "imports" ? await ReadImportRowsAsync() : [];
-        var collection = section switch
+        var importedView = section == "imports" ? await ReadImportViewAsync(site, type) : null;
+        var saved = library.Movies.Where(movie => !movie.ImportedOnly).ToList();
+        IEnumerable<Movie> collection = section switch
         {
-            "imports" => importGroups.Where(item => string.IsNullOrEmpty(site) || item.Site == site)
-                .Where(item => string.IsNullOrEmpty(type) || item.Kind.Type == type)
-                .GroupBy(item => item.Key).Select(group => group.MaxBy(row => (row.Entry.ImportPriority, row.Entry.Added))!)
-                .OrderBy(item => item.Site, StringComparer.OrdinalIgnoreCase).ThenBy(item => item.Kind.Type)
-                .ThenBy(item => item.Kind.Series, StringComparer.CurrentCultureIgnoreCase)
-                .ThenBy(item => item.Kind.Season ?? -1).ThenBy(item => item.Kind.Episode ?? -1)
-                .ThenByDescending(item => item.Entry.Added).Select(item => item.Entry.Movie),
+            "imports" => importedView!.Titles,
             "favorites" => library.Movies.Where(movie => Viewers.Get(movie,profile,library.ActiveViewer).Favorite)
                 .OrderBy(movie => movie.Title, StringComparer.CurrentCultureIgnoreCase),
             "continue" => saved.Where(movie => !movie.Watched && movie.ResumeMilliseconds > 30000).OrderByDescending(movie => movie.Added),
-            "library" when libraryImports => imports.OrderByDescending(movie => movie.Added),
+            "library" when libraryImports => library.Movies.Where(movie => movie.IsOnline).OrderByDescending(movie => movie.Added),
             _ => saved.OrderByDescending(movie => movie.Added)
         };
         if(section=="library"&&type is "movie" or "series")collection=collection.Where(m=>ImportedTitle.Describe(m).Type==type);
         var smart = SmartFilter.Parse(ref search);
-        collection = smart.Apply(collection);
-        collection = collection.Where(movie => search.Length == 0 ||
+        if (smart != new SmartFilter()) collection = smart.Apply(collection);
+        if (search.Length > 0) collection = collection.Where(movie =>
             $"{movie.Title} {movie.Year} {movie.Genre} {ImportedTitle.Describe(movie).Series}".Contains(search, StringComparison.CurrentCultureIgnoreCase));
         if (section != "imports")
             collection = collection.GroupBy(movie => ImportedTitle.Describe(movie).Type == "series"
                 ? "series:" + SeriesCenter.Key(movie) : (object)movie)
                 .Select(group => group.FirstOrDefault(movie => movie.Cover.Length > 0 || movie.PortalCoverUrl.Length > 0) ?? group.First());
         var offset = (page - 1) * limit;
-        var matches = collection.ToList();
-        var feed=saved.Where(m=>!WatchJournal.Dropped(library,m,profile)).ToList();
+        var matches = collection as IReadOnlyList<Movie> ?? collection.ToList();
+        var feed=section == "library" ? saved.Where(m=>!WatchJournal.Dropped(library,m,profile)).ToList() : [];
         var returning = HomeFeed.Returning(feed,profile,library.ActiveViewer);
         var favorites = saved.Where(movie => Viewers.Get(movie,profile,library.ActiveViewer).Favorite).OrderByDescending(movie => movie.Added).Take(12);
         var spotlight = page == 1 && section == "library" && !libraryImports && string.IsNullOrEmpty(type) && search.Length == 0 && smart == new SmartFilter()
@@ -197,14 +219,13 @@ public partial class MainWindow
             returning = spotlight == null ? null : returning.Select(m=>WebMovieFor(m,profile, includeEpisodeName: true)).ToArray(),
             favorites = spotlight == null ? null : favorites.Select(m=>WebMovieFor(m,profile)).ToArray(),
             nextEpisodes=spotlight==null?null:HomeFeed.Next(feed,profile,library.ActiveViewer).Select(m=>WebMovieFor(m,profile)).ToArray(),
-            recentDownloads=spotlight==null?null:saved.Where(m=>m.HasLocalFile&&m.DownloadedAt!=null).OrderByDescending(m=>m.DownloadedAt).Take(12).Select(m=>WebMovieFor(m,profile)).ToArray(),
+            recentDownloads=spotlight==null?null:saved.Where(m=>m.DownloadedAt!=null&&m.HasLocalFile).OrderByDescending(m=>m.DownloadedAt).Take(12).Select(m=>WebMovieFor(m,profile)).ToArray(),
             librarySummary=section=="library"?new{films=saved.Count(m=>ImportedTitle.Describe(m).Type!="series"),series=saved.Where(m=>ImportedTitle.Describe(m).Type=="series").Select(SeriesCenter.Key).Distinct().Count(),watching=feed.Where(m=>!Viewers.Get(m,profile,library.ActiveViewer).Watched&&Viewers.Get(m,profile,library.ActiveViewer).Resume>1000).GroupBy(m=>ImportedTitle.Describe(m).Type=="series"?"series:"+SeriesCenter.Key(m):(object)m).Count()}:null,
             viewerName=library.Profiles.First(p=>p.Id==profile).Name,
             total = saved.Count,
             folderCount = library.Folders.Count,
-            imported = imports.Count(movie => movie.ImportedOnly),
-            sites = importGroups.GroupBy(item => item.Site).OrderBy(group => group.Key, StringComparer.OrdinalIgnoreCase)
-                .Select(group => new { name = group.Key, count = group.Count() }).ToArray(),
+            imported = library.Movies.Count(movie => movie.ImportedOnly && movie.IsOnline),
+            sites = importedView?.Sites ?? [],
             version = Updater.CurrentVersion
         };
     }
@@ -232,9 +253,12 @@ public partial class MainWindow
             webIds.Add(movie, id);
             webMovies.Add(id, movie);
         }
+        var local = movie.HasLocalFile;
+        var journal = WatchJournal.Find(library,movie,profile);
         return new
         {
             id, movie.Title, movie.Year, movie.Genre, resolution=SmartFilter.Quality(movie), movie.Language, movie.Collections, movie.DurationMilliseconds, resumeMilliseconds=viewing.Resume, movie.UserScore, description = movie.CustomSynopsis.Length > 0 ? movie.CustomSynopsis : movie.Description, favorite=viewing.Favorite, watched=viewing.Watched,
+            hasBackdrop = movie.BackdropKey.Length > 0,
             site = movie.IsOnline ? SourceSite(movie) : "",
             mediaType = kind.Type,
             seriesTitle = kind.Series,
@@ -245,7 +269,7 @@ public partial class MainWindow
             tmdbLink = movie.TmdbUrl,
             tmdbConfigured = File.Exists(TmdbClient.CredentialPath),
             tmdbRevision,
-            trackingStatus=WatchJournal.Find(library,movie,profile)?.Status??(viewing.Watched?"completed":viewing.Resume>1000?"watching":""),historyId=WatchJournal.Find(library,movie,profile)?.Id, movie.IsOnline, movie.ImportedOnly, progress=movie.DurationMilliseconds>0?Math.Clamp(viewing.Resume*100d/movie.DurationMilliseconds,0,100):0, movie.Rating, playLabel=viewing.Resume>1000&&!viewing.Watched?"▶ Continuar":movie.PlayLabel, movie.Available, hasLocalFile=movie.HasLocalFile, canPlay=movie.HasLocalFile||RemoteFiles.IsPublicHttps(movie.StreamUrl),
+            trackingStatus=journal?.Status??(viewing.Watched?"completed":viewing.Resume>1000?"watching":""),historyId=journal?.Id, movie.IsOnline, movie.ImportedOnly, progress=movie.DurationMilliseconds>0?Math.Clamp(viewing.Resume*100d/movie.DurationMilliseconds,0,100):0, movie.Rating, playLabel=viewing.Resume>1000&&!viewing.Watched?"▶ Continuar":movie.PlayLabel, movie.Available, hasLocalFile=local, canPlay=local||RemoteFiles.IsPublicHttps(movie.StreamUrl),
             hasDownloadOptions = movie.PortalId.Length > 0,
             hasCover = movie.Cover.Length > 0 || movie.PortalCoverUrl.Length > 0,
             canFindCover = library.AutoCovers,

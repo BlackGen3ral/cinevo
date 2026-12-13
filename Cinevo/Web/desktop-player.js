@@ -429,10 +429,12 @@
       clearInterval(nextTimer);
       document.removeEventListener('fullscreenchange', fullscreenChanged);
       dialog.remove();
+      window.updateAmbience?.();
       if (active?.session === session) active = null;
       transferAction('player-stop', session).then(() => refresh(false, true)).catch(error => { $('#status').textContent = error.message; });
     }, { once: true });
     dialog.showModal();
+    window.updateAmbience?.();
     fullscreenChanged();
     canvas.focus({ preventScroll: true });
     update(info);

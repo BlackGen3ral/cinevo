@@ -121,6 +121,7 @@
     status.classList.add('trailer-state');
     status.hidden = false;
     body.append(stage, controls);
+    window.updateAmbience?.();
     choices.onchange = () => {
       tried.clear();
       load(Number(choices.value), true);
@@ -145,6 +146,7 @@
       document.removeEventListener('visibilitychange', pauseWhenHidden);
       clearVideo();
       stage.remove();
+      window.updateAmbience?.();
       controls.remove();
       if (stopActivePlayer === stop) stopActivePlayer = null;
     }

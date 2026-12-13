@@ -1,16 +1,54 @@
-(function(){
- const root=node('section','library-dashboard');root.id='library-dashboard';root.hidden=true;document.getElementById('hero').before(root);
- const heading=node('div','library-welcome'),copy=node('div');copy.append(node('p','eyebrow','SUA COLEÇÃO PESSOAL'),node('h1','','Minha biblioteca'));const greeting=node('p','library-greeting');copy.append(greeting);const actions=node('div','library-actions');actions.append(command('Adicionar pasta','primary','add-folder'),button('Organizar coleção','secondary',()=>openSmartFilters()),button('Buscar capas faltantes','secondary',openCoverBatch));heading.append(copy,actions);
- const stats=node('div','library-stats');const values={};for(const [key,label] of [['films','Filmes'],['series','Séries'],['watching','Em andamento']]){const metric=node('div');values[key]=node('strong','','0');metric.append(values[key],node('span','',label));stats.append(metric);}
- const tabs=node('div','library-tabs');tabs.setAttribute('role','group');tabs.setAttribute('aria-label','Filtrar minha biblioteca');for(const [value,label] of [['','Tudo'],['movie','Filmes'],['series','Séries']]){const tab=button(label,'secondary',()=>{state.type=value;state.page=1;refresh();});tab.dataset.libraryType=value;tabs.append(tab);}
- const imported=button('Importados','secondary',()=>{
-   state.site=state.site==='imported'?'':'imported';
-   state.page=1;
-   refresh();
- });imported.classList.add('library-imported-filter');tabs.append(imported);
- root.append(heading,stats,tabs);
- window.updateLibraryHome=data=>{root.hidden=state.section!=='library';if(root.hidden)return;greeting.textContent='Sua próxima sessão, '+(data.viewerName||'Principal')+'.';for(const key in values){const value=data.librarySummary?.[key]??0;if(values[key].textContent!==String(value))values[key].textContent=Number(value).toLocaleString('pt-BR');}for(const tab of tabs.querySelectorAll('[data-library-type]'))tab.setAttribute('aria-pressed',String(tab.dataset.libraryType===state.type));imported.setAttribute('aria-pressed',String(state.site==='imported'));};
+(() => {
+  const dashboard = node('section', 'library-dashboard');
+  dashboard.id = 'library-dashboard';
+  dashboard.hidden = true;
+  dashboard.setAttribute('aria-label', 'Minha biblioteca');
+  $('#hero').after(dashboard);
+
+  const tabs = node('div', 'library-tabs');
+  tabs.setAttribute('role', 'group');
+  tabs.setAttribute('aria-label', 'Filtrar minha biblioteca');
+  const counts = {};
+  for (const [value, label, metric] of [['','Tudo'], ['movie','Filmes','films'], ['series','Séries','series']]) {
+    const tab = button(label, 'secondary', () => {
+      if (state.type === value) return;
+      state.type = value;
+      refresh();
+    });
+    tab.dataset.libraryType = value;
+    if (metric) {
+      counts[metric] = node('span', 'library-count');
+      tab.append(counts[metric]);
+    }
+    tabs.append(tab);
+  }
+  const imported = button('Importados', 'secondary library-imported-filter', () => {
+    state.site = state.site === 'imported' ? '' : 'imported';
+    refresh();
+  });
+  tabs.append(imported);
+
+  const actions = node('div', 'library-actions');
+  const folder = command('Adicionar pasta', 'primary', 'add-folder');
+  folder.dataset.icon = 'add';
+  const organize = button('Organizar coleção', 'secondary', () => openSmartFilters());
+  organize.dataset.icon = 'organize';
+  const covers = button('Buscar capas faltantes', 'secondary', openCoverBatch);
+  covers.dataset.icon = 'covers';
+  actions.append(folder, organize, covers);
+  dashboard.append(tabs, actions);
+  window.updateLibraryHome = data => {
+    dashboard.hidden = state.section !== 'library';
+    if (dashboard.hidden) return;
+    for (const key in counts) {
+      counts[key].textContent = Number(data.librarySummary?.[key] ?? 0).toLocaleString('pt-BR');
+    }
+    for (const tab of tabs.querySelectorAll('[data-library-type]'))
+      tab.setAttribute('aria-pressed', String(tab.dataset.libraryType === state.type));
+    imported.setAttribute('aria-pressed', String(state.site === 'imported'));
+  };
 })();
+
 
 async function openCoverBatch() {
   const view = smartDialog('Buscar capas faltantes');

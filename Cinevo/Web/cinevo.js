@@ -218,10 +218,30 @@ function playActions(movie) {
   return actions;
 }
 
+let backdropRequest;
+async function showHeroBackdrop(movie, target) {
+  const controller = backdropRequest = new AbortController();
+  let url;
+  try {
+    const response = await request('/api/backdrop/' + movie.id, { signal: controller.signal });
+    const art = node('img', 'hero-panorama');
+    art.alt = '';
+    url = URL.createObjectURL(await response.blob());
+    art.src = url;
+    await art.decode();
+    if (controller.signal.aborted) return;
+    target.prepend(art);
+    target.classList.add('has-panorama');
+  } catch { /* The poster remains available offline. */ }
+  finally { if (url) URL.revokeObjectURL(url); }
+}
+
 function renderHero(movie, home) {
   const target = $('#hero');
+  backdropRequest?.abort();
   target.hidden = !home;
   if (!home) return;
+  target.classList.remove('has-panorama');
   target.classList.toggle('hero-empty', !movie?.hasCover);
   target.dataset.art = 'poster';
   const shade = node('div', 'hero-shade');
@@ -229,6 +249,7 @@ function renderHero(movie, home) {
   const footer = node('div', 'hero-footer');
   target.replaceChildren(shade, content, footer);
   if (movie) {
+    if (movie.hasBackdrop) showHeroBackdrop(movie, target);
     const art = poster(movie, 'hero-art');
     if (art) {
       target.prepend(art);
@@ -239,13 +260,26 @@ function renderHero(movie, home) {
     }
     content.append(node('p', 'eyebrow', movie.progress > 0 && !movie.watched ? 'Continue assistindo' : 'Em destaque'),
       node('h1', '', movie.title));
-    const metadata = [movie.year, movie.genre, mediaLabel(movie), movie.isOnline ? movie.site : 'Arquivo local'].filter(Boolean);
+    const duration = Math.round(movie.durationMilliseconds / 60000);
+    const runtime = duration >= 60 ? Math.floor(duration / 60) + ' h ' + (duration % 60 ? duration % 60 + ' min' : '')
+      : duration ? duration + ' min' : '';
+    const metadata = [movie.year, mediaLabel(movie), runtime, movie.genre, movie.resolution,
+      movie.hasLocalFile ? 'No PC' : movie.site].filter(Boolean);
     if (metadata.length) {
       const tags = node('div', 'metadata');
       tags.append(...metadata.map(value => node('span', '', value)));
       content.append(tags);
     }
     if (movie.description) content.append(node('p', 'description', movie.description));
+    if (movie.progress > 0 && !movie.watched && movie.resumeMilliseconds >= 1000) {
+      const progress = node('div', 'hero-position');
+      const track = node('progress');
+      track.max = 100;
+      track.value = movie.progress;
+      track.setAttribute('aria-label', 'Progresso assistido');
+      progress.append(track, node('span', '', resumeTime(movie)));
+      content.append(progress);
+    }
     const actions = playActions(movie);
     const details = button('Mais informações', 'secondary', () => showDetails(movie));
     details.dataset.icon = 'info';
@@ -595,13 +629,14 @@ async function stepHero(direction) {
 }
 setInterval(() => {
   const hero = $('#hero');
-  if (!heroPaused && !document.hidden && !document.querySelector('dialog[open]') &&
+  if (!heroPaused && !document.hidden && document.hasFocus() && !document.querySelector('dialog[open]') &&
       !hero.matches(':hover, :focus-within') && hero.getBoundingClientRect().bottom > 120) stepHero(1);
 }, 7200);
 function renderShelf(id, title, movies, rail, index) {
   let section = shelves.get(id);
   if (!section) {
     section = shelf(title, rail);
+    if (id === 'returning') section.classList.add('continue-shelf');
     shelves.set(id, section);
   }
   const rows = $('#rows');
@@ -650,7 +685,7 @@ function render(data) {
   if (heroIndex === 0) heroSlide = null;
   const spotlight = heroSlide ? state.movies.find(movie => movie.id === heroSlide.id) || heroSlide : data.spotlight;
   const nextHero = JSON.stringify([home, spotlight, heroTotal]);
-  if (nextHero !== heroKey) {
+  if (nextHero !== heroKey || (home && $('#hero').hidden)) {
     const oldImage = $('#hero .hero-art');
     if (oldImage) imageObserver.unobserve(oldImage);
     renderHero(spotlight, home);
@@ -696,7 +731,13 @@ function render(data) {
     visibleShelves.add(id);
   }
   $('#profile-home').hidden=true;$('#profile-home').textContent=home?'Sua sessão, '+(data.viewerName||'Principal')+'.':'';
-  if (home && data.returning?.length) showShelf('returning', 'Continue assistindo', data.returning, true);
+  if (home && data.returning?.length) {
+    showShelf('returning', 'Continue assistindo', data.returning, true);
+    const heading = shelves.get('returning').querySelector('h2');
+    const count = heading.querySelector('span') || node('span', 'library-count');
+    count.textContent = data.librarySummary?.watching ?? data.returning.length;
+    if (!count.isConnected) heading.append(count);
+  }
   if (home && data.nextEpisodes?.length) showShelf('next-episodes','Próximo episódio',data.nextEpisodes,true);
   if (home && data.recentDownloads?.length) showShelf('recent-downloads','Recém-baixados · prontos no PC',data.recentDownloads,true);
   if (home && data.favorites?.length) showShelf('favorites', 'Seus favoritos', data.favorites, true);
@@ -985,6 +1026,9 @@ async function refresh(append = false, keepPages = false) {
   window.hideOrganizedSearch?.();
   fetchCatalog?.abort();
   const current = fetchCatalog = new AbortController();
+  const indicator = setTimeout(() => {
+    if (!current.signal.aborted) $('#main').setAttribute('aria-busy', 'true');
+  }, 140);
   const requestedPage = append ? state.page + 1 : 1;
   const pages = keepPages ? state.page : 1;
   const focused = document.activeElement.closest('[data-movie]')?.dataset.movie;
@@ -999,25 +1043,36 @@ async function refresh(append = false, keepPages = false) {
     state.page = requestedPage + pages - 1;
     state.movies = append ? state.movies.concat(movies) : movies;
     if (!append) firstPage = data;
-    render(append ? { ...firstPage, ...data, spotlight: firstPage.spotlight, returning: firstPage.returning, favorites: firstPage.favorites } : data);
+    render(append ? { ...firstPage, more: data.more, resultCount: data.resultCount } : data);
     if (focused && document.activeElement === document.body) $('[data-movie="' + focused + '"] button')?.focus({ preventScroll: true });
     if ($('#details').open && detailId) {
       const updated = state.movies.find(movie => movie.id === detailId);
       if (updated) showDetails(updated, $('#details').dataset.episode === 'true');
     }
-    $('#main').setAttribute('aria-busy', 'false');
     return true;
   } catch (error) {
     if (!current.signal.aborted) $('#status').textContent = error.message;
   } finally {
-    if (fetchCatalog === current) state.busy = false;
+    clearTimeout(indicator);
+    if (fetchCatalog === current && !current.signal.aborted) {
+      state.busy = false;
+      $('#main').setAttribute('aria-busy', 'false');
+    }
   }
 }
 
 function changeSection(section) {
   fetchCatalog?.abort();
+  clearTimeout(searchTimer);
+  $('#main').setAttribute('aria-busy', 'false');
+  state.busy = false;
+  state.page = 1;
   window.hideOrganizedSearch?.();
   state.section = section;document.documentElement.dataset.currentSection=section;
+  if (section !== 'library') {
+    $('#hero').hidden = true;
+    backdropRequest?.abort();
+  }
   if($('#library-dashboard')) $('#library-dashboard').hidden=section!=='library';
   $('#current-section').textContent = sectionNames[section];
   state.search = '';
@@ -1323,7 +1378,7 @@ $('#search').oninput = event => {
 };
 
 async function checkRevision(initial = false) {
-  if (state.busy || (!initial && document.hidden)) return;
+  if (state.busy || (!initial && (document.hidden || $('#player-panel[open]')))) return;
   try {
     const data = await (await request('/api/status')).json();
     if (state.busy) return;

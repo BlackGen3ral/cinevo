@@ -1,14 +1,14 @@
 const coverFlights=new WeakMap();let coverTransition=null;
 function motionAllowed(){return !matchMedia('(prefers-reduced-motion: reduce)').matches;}
 async function openWithCover(movie,source){
-  if(!source?.complete||!source.naturalWidth||!document.startViewTransition||!motionAllowed()){showDetails(movie);return;}
+  if(movie.mediaType==='series'||!source?.complete||!source.naturalWidth||!document.startViewTransition||!motionAllowed()){showDetails(movie);return;}
   if(coverTransition)coverTransition.skipTransition();
   source.style.viewTransitionName='cinevo-cover';let target;
-  const transition=document.startViewTransition(async()=>{
-    source.style.viewTransitionName='';await showDetails(movie);
+  const transition=document.startViewTransition(()=>{
+    source.style.viewTransitionName='';showDetails(movie);
     const dialog=document.querySelector('.series-hub[open]')||$('#details');
     target=dialog.querySelector('.detail-poster,.series-intro>img');
-    if(target){target.style.viewTransitionName='cinevo-cover';await loadImage(target);try{await target.decode();}catch{}coverFlights.set(dialog,{source,target});installCoverReturn(dialog);}
+    if(target){target.style.viewTransitionName='cinevo-cover';coverFlights.set(dialog,{source,target});installCoverReturn(dialog);}
   });coverTransition=transition;
   try{await transition.finished;}catch{}finally{source.style.viewTransitionName='';if(target)target.style.viewTransitionName='';if(coverTransition===transition)coverTransition=null;}
 }
