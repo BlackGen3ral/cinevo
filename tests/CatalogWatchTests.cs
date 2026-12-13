@@ -109,18 +109,25 @@ internal static class CatalogWatchTests
             throw new Exception("O catálogo deve voltar a ser consultado após 30 minutos da conclusão.");
         await CatalogWatch.AdvanceAsync(source, (address, continuation, token) =>
             Task.FromResult(new PortalImportBatch(2, "https://example.org/page/2/", "", "", Changed: 0)), now.AddMinutes(35), CancellationToken.None);
-        if (source.Next.Length > 0 || source.LastCompletedUtc != now.AddMinutes(5) ||
+        if (source.Next.Length > 0 || source.LastCompletedUtc != now.AddMinutes(35) ||
             CatalogWatch.IsDue(source, now.AddMinutes(64)))
             throw new Exception("A consulta de novidades não deve reiniciar toda a paginação do catálogo.");
         await CatalogWatch.AdvanceAsync(source, (address, continuation, token) =>
-            Task.FromResult(new PortalImportBatch(2, source.Address, "", "")), now.AddDays(1).AddMinutes(5), CancellationToken.None);
+            Task.FromResult(new PortalImportBatch(2, "https://example.org/page/5/", "", "", Changed: 1)), now.AddDays(1).AddMinutes(5), CancellationToken.None);
         if (source.Next.Length > 0 || source.LastCompletedUtc != now.AddDays(1).AddMinutes(5))
-            throw new Exception("A revisão completa diária deve terminar mesmo quando a origem repete a página.");
-        source.ImportRevision = 0;
+            throw new Exception("Uma origem conhecida não deve ser varrida novamente no dia seguinte.");
+        for (var index=0; index<4; index++)
+        {
+            await CatalogWatch.AdvanceAsync(source, (address, continuation, token) =>
+                Task.FromResult(new PortalImportBatch(2, $"https://example.org/page/{index+2}/", "", "", Changed: 2)),
+                now.AddDays(2).AddSeconds(index*30), CancellationToken.None);
+            if ((source.Next.Length>0) != (index<3)) throw new Exception("Limite de consulta automática incorreto.");
+        }
+        source.ImportRevision = 1;
         source.Next = "https://example.org/page/53/";
         CatalogWatch.Discover(library);
-        if (source.Next.Length > 0 || source.ImportRevision != 1 || !CatalogWatch.IsDue(source, now))
-            throw new Exception("Fontes antigas devem recomeçar com a leitura completa do catálogo.");
+        if (source.Next.Length > 0 || source.ImportRevision != 2 || !CatalogWatch.IsDue(source, now))
+            throw new Exception("Fontes antigas devem descartar a varredura diária e conferir somente novidades.");
         Console.WriteLine("PASS: catálogos antigos, atualização periódica, paginação persistente e repetição após falha.");
     }
 }

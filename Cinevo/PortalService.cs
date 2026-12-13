@@ -33,7 +33,7 @@ public sealed record PortalSyncResult(int Added, int Total);
 public sealed record PortalDownload(string Url, string Label, string Kind);
 public sealed record PortalDownloads(List<PortalDownload> Options);
 public sealed record PortalImportBatch(int Count, string Next, string Message, string Partial, int Total = 0, bool Local = false,
-    int? Changed = null, int Pages = 0, int TotalPages = 0);
+    int? Changed = null, int Pages = 0, int TotalPages = 0, bool ViaPortal = false);
 public static class PortalService
 {
     public const string DefaultEndpoint = "https://cinevo-portal.arthurgabrielfera.workers.dev";
@@ -84,15 +84,18 @@ public static class PortalService
         return connection;
     }
 
-    public static async Task<PortalImportBatch> ImportBatchAsync(PortalConnection connection, string address, bool continuation, CancellationToken token)
+    // Desktop batches are returned directly, never staged in the shared D1 catalog.
+    internal static async Task<PortalImportBatch> ImportBatchAsync(Library library, PortalConnection connection,
+        string address, bool continuation, CancellationToken token, HttpMessageHandler? handler = null)
     {
-        using var http = Client(connection);
+        using var http = Client(connection, handler);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(100));
         http.Timeout = Timeout.InfiniteTimeSpan;
         using var content = new StringContent(JsonSerializer.Serialize(new { url = address, continuation }), Encoding.UTF8, "application/json");
-        using var response = await http.PostAsync("/api/import", content, timeout.Token);
-        var bytes = await RemoteFiles.ReadBoundedAsync(response, 16 * 1024, timeout.Token);
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/import-local") { Content = content };
+        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+        var bytes = await RemoteFiles.ReadBoundedAsync(response, response.IsSuccessStatusCode ? 8 * 1024 * 1024 : 16 * 1024, timeout.Token);
         if (!response.IsSuccessStatusCode)
         {
             var error = ImportResponseError((int)response.StatusCode, bytes);
@@ -101,8 +104,21 @@ public static class PortalService
                 throw new HttpRequestException(error.Message, error, response.StatusCode);
             throw error;
         }
-        try { return JsonSerializer.Deserialize<PortalImportBatch>(bytes, JsonOptions)
-            ?? throw new InvalidDataException("O portal retornou uma importação vazia. Tente novamente."); }
+        try
+        {
+            using var document = JsonDocument.Parse(bytes);
+            var page = document.RootElement;
+            var batch = page.Deserialize<PortalImportBatch>(JsonOptions);
+            if (batch == null || !page.TryGetProperty("items", out var list) || list.ValueKind != JsonValueKind.Array ||
+                list.GetArrayLength() != batch.Count || batch.Next == null || batch.Partial == null)
+                throw new InvalidDataException("O portal retornou um lote incompleto.");
+            var items = list.Deserialize<PortalItem[]>(JsonOptions)!;
+            if (items.Any(item => item == null || !Valid(item)))
+                throw new InvalidDataException("O portal retornou um título inválido.");
+            token.ThrowIfCancellationRequested();
+            var result = Merge(library, items, preserveId:true);
+            return batch with { Local = true, ViaPortal = true, Changed = result.Added };
+        }
         catch (JsonException) { throw new InvalidDataException("O portal retornou uma resposta inválida para a importação. Tente novamente."); }
     }
     internal static InvalidDataException ImportResponseError(int status, byte[] bytes)
@@ -182,7 +198,7 @@ public static class PortalService
         return RemoteFiles.IsImage(bytes) ? bytes : null;
     }
 
-    public static async Task<PortalSyncResult> SyncAsync(Library library, PortalConnection connection, CancellationToken token, HttpMessageHandler? handler = null)
+    public static async Task<PortalSyncResult> SyncAsync(Library library, PortalConnection connection, CancellationToken token, HttpMessageHandler? handler = null, bool incremental = false)
     {
         using var http = Client(connection,handler);
         var items = new Dictionary<string, PortalItem>(StringComparer.Ordinal);
@@ -198,6 +214,7 @@ public static class PortalService
             var bytes = await RemoteFiles.ReadBoundedAsync(response, 8 * 1024 * 1024, token);
             var feed = JsonSerializer.Deserialize<PortalFeed>(bytes, JsonOptions) ?? throw new InvalidDataException("O portal retornou um catálogo inválido.");
             foreach (var item in feed.Items) items[item.Id] = item;
+            if (incremental && library.LastPortalHead.Length == 64 && items.ContainsKey(library.LastPortalHead)) break;
             if (feed.NextOffset is int nextOffset)
             {
                 if (nextOffset <= lastOffset) throw new InvalidDataException("O portal retornou uma página inválida.");
@@ -206,24 +223,40 @@ public static class PortalService
             address = !string.IsNullOrEmpty(feed.NextCursor) ? "/api/items?cursor=" + Uri.EscapeDataString(feed.NextCursor) :
                 feed.NextOffset is > 0 ? $"/api/items?offset={feed.NextOffset}" : "";
         }
+        var result = Merge(library, items.Values, preserveId:false);
+        library.LastPortalHead = items.Keys.FirstOrDefault() ?? "";
+        return result;
+    }
+
+    private static bool Valid(PortalItem item) => item.Id is {Length:64} && item.Id.All(Uri.IsHexDigit) &&
+        !string.IsNullOrWhiteSpace(item.Title) && RemoteFiles.IsPublicHttps(item.SourceUrl);
+
+    private static PortalSyncResult Merge(Library library, IEnumerable<PortalItem> items, bool preserveId)
+    {
         var imported = 0;
         var total = 0;
-        var existing = library.Movies.Where(movie => movie.IsOnline).ToLookup(movie => movie.PortalId, StringComparer.Ordinal);
-        foreach (var item in items.Values)
+        var ids = new Dictionary<string,Movie>(StringComparer.Ordinal);
+        var sources = new Dictionary<string,Movie>(StringComparer.Ordinal);
+        foreach (var saved in library.Movies.Where(m => m.IsOnline))
         {
-            if (item.Id.Length != 64 || !item.Id.All(Uri.IsHexDigit) || string.IsNullOrWhiteSpace(item.Title)) continue;
-            if (!RemoteFiles.IsPublicHttps(item.SourceUrl)) continue;
+            ids.TryAdd(saved.PortalId, saved);
+            sources.TryAdd(saved.SourceUrl, saved);
+        }
+        foreach (var item in items)
+        {
+            if (!Valid(item)) continue;
             total++;
-            var movie = existing[item.Id].FirstOrDefault() ?? library.Movies.FirstOrDefault(candidate =>
-                candidate.IsOnline && candidate.SourceUrl == item.SourceUrl);
+            var movie = ids.GetValueOrDefault(item.Id) ?? sources.GetValueOrDefault(item.SourceUrl);
             if (movie == null)
             {
                 movie = new Movie { PortalId = item.Id, Title = item.Title, Year = item.Year, ImportedOnly = true };
                 library.Movies.Add(movie);
                 imported++;
             }
-            movie.PortalId = item.Id;
+            if (!preserveId) movie.PortalId = item.Id;
             movie.SourceUrl = item.SourceUrl;
+            ids.TryAdd(item.Id,movie);
+            sources.TryAdd(item.SourceUrl,movie);
             if (RemoteFiles.IsPublicHttps(item.StreamUrl)) movie.StreamUrl = item.StreamUrl;
             if (RemoteFiles.IsPublicHttps(item.DownloadUrl)) movie.DownloadUrl = item.DownloadUrl;
             if (!string.IsNullOrWhiteSpace(item.Description)) movie.Description = item.Description;

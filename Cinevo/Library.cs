@@ -81,6 +81,7 @@ public sealed class Library
     public List<string> Folders { get; set; } = [];
     public List<Movie> Movies { get; set; } = [];
     public List<CatalogSource> CatalogSources { get; set; } = [];
+    public string LastPortalHead { get; set; } = "";
     public HashSet<string> RemovedPaths { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public bool AutoImportDownloads { get; set; } = true;
     public bool ExternalTorrentClient { get; set; }

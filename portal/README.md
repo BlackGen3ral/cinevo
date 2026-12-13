@@ -12,6 +12,12 @@ Tabelas: `catalog_items` é o catálogo atual com isolamento por `owner_hash`. U
 
 Antes de publicar a paginação por cursor em uma instalação existente, aplique o índice aditivo `catalog_owner_cursor` de `schema.sql` ao D1 existente. `GET /api/items?cursor=` começa a listagem. Envie `nextCursor` no parâmetro `cursor` até que o retorno seja nulo. A ordenação usa data e ID, inclusive para registros com a mesma data. O parâmetro `offset` segue disponível para versões anteriores do app. `POST /api/import` informa `count` para títulos processados e `changed` para registros novos ou atualizados.
 
+## Gravações do catálogo
+
+O desktop usa `POST /api/import-local` com `{url, continuation}` e recebe os itens junto com as informações de paginação. Essa rota conserva a validação da origem e os identificadores por sessão, sem consultar nem alterar o D1. O PC incorpora o lote diretamente. Requisições antigas com Authorization em `/api/import` recebem um lote parcial vazio com instrução de atualização, sem avançar a fila.
+
+Somente o navegador salva lotes no D1 via `/api/import` com confirmação explícita. Cada clique processa um lote de até quatro páginas. A remoção explícita de um item no site também altera o D1. A coleção salva anteriormente continua disponível pelas rotas de leitura.
+
 ## Verificação
 
 ```powershell
@@ -26,7 +32,7 @@ Importação limitada a HTTPS público, cinco saltos, 2 MB de HTML, quatro pági
 
 Ao importar a raiz de um site WordPress com descoberta `api.w.org`, o importador consulta a listagem pública `wp/v2/posts` em páginas de 50 registros, com título, sinopse e capa. A continuação segue `X-WP-TotalPages`, e `total` informa `X-WP-Total`. A leitura HTML segue disponível quando essa API opcional está indisponível. A migração preserva os identificadores dos registros anteriores por endereço, com seleção e gravação na mesma instrução SQL para impedir duplicatas em importações concorrentes.
 
-`GET /health` é público. A página inicial cria a sessão automaticamente. A API aceita cookie de sessão ou Bearer do app. `GET /api/items` lista a coleção, `POST /api/import` importa `{url}`, `GET /api/connection` exporta a conexão, `POST /api/session` restaura uma conexão, e `DELETE /api/items/{id}` remove da coleção correspondente. `GET /api/items/{id}/cover` serve somente uma capa pertencente à sessão, com resposta limitada. O endpoint GET /api/items/{id}/downloads consulta os links publicados na página original. `POST /api/downloads` consulta `{url}` diretamente na origem pública com a sessão do portal, sem acessar a coleção. Cabeçalhos de autenticação não são enviados aos sites importados.
+`GET /health` é público. A página inicial cria a sessão automaticamente. A API aceita cookie de sessão ou Bearer do app. `GET /api/items` lista a coleção, `POST /api/import` importa `{url, continuation, saveToPortal:true}` com cookie da sessão do navegador, `GET /api/connection` exporta a conexão, `POST /api/session` restaura uma conexão, e `DELETE /api/items/{id}` remove da coleção correspondente. `GET /api/items/{id}/cover` serve somente uma capa pertencente à sessão, com resposta limitada. O endpoint GET /api/items/{id}/downloads consulta os links publicados na página original. `POST /api/downloads` consulta `{url}` diretamente na origem pública com a sessão do portal, sem acessar a coleção. Cabeçalhos de autenticação não são enviados aos sites importados.
 
 ## Contas opcionais
 

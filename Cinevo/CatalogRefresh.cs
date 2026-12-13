@@ -35,7 +35,7 @@ public partial class MainWindow
             try
             {
                 var connection = await PortalService.GetOrCreateConnectionAsync(lifetime.Token);
-                result = await PortalService.ImportBatchAsync(connection, address, continuation, lifetime.Token);
+                result = await PortalService.ImportBatchAsync(library, connection, address, continuation, lifetime.Token);
             }
             catch (Exception portalError) when (!lifetime.IsCancellationRequested && portalError is
                 System.IO.InvalidDataException or System.Net.Http.HttpRequestException or System.Text.Json.JsonException or OperationCanceledException)
@@ -52,10 +52,11 @@ public partial class MainWindow
                 }
             }
         }
-        if ((!continuation || result.Local && !useLocal) && result.Count > 0)
+        if (result.ViaPortal && result.Changed > 0) Refresh();
+        if ((!continuation || result.Local && !result.ViaPortal && !useLocal) && result.Count > 0)
         {
             var source = CatalogWatch.Register(library, root ?? address);
-            if (source != null) { source.LastCompletedUtc = DateTime.UtcNow; source.LocalImport = result.Local; }
+            if (source != null) { source.LastCompletedUtc = DateTime.UtcNow; source.LocalImport = result.Local && !result.ViaPortal; }
             library.Save();
         }
         return result;
@@ -63,8 +64,7 @@ public partial class MainWindow
 
     private async Task WatchCatalogsAsync()
     {
-        var syncNeeded = false;
-        var nextSync = DateTime.MinValue;
+        CatalogWatch.Discover(library);
         while (!closed)
         {
             try
@@ -72,7 +72,6 @@ public partial class MainWindow
                 if (!webImporting && manualPortalImports == 0)
                 {
                     var connection = PortalService.LoadConnection();
-                    CatalogWatch.Discover(library);
                     foreach (var source in library.CatalogSources.ToArray())
                     {
                         if (closed || webImporting || manualPortalImports > 0) break;
@@ -87,27 +86,19 @@ public partial class MainWindow
                             {
                                 var batch = await CatalogWatch.AdvanceAsync(source,
                                     (address, continuation, token) => source.LocalImport ? ImportLocalCatalogAsync(address, token) :
-                                        PortalService.ImportBatchAsync(connection!, address, continuation, token),
+                                        PortalService.ImportBatchAsync(library, connection!, address, continuation, token),
                                     DateTime.UtcNow, lifetime.Token);
-                                syncNeeded |= !source.LocalImport && (batch.Changed ?? batch.Count) > 0;
+                                if (batch.ViaPortal && batch.Changed > 0) Refresh();
                             }
                             finally { catalogRequests.Release(); }
                         }
                         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { return; }
                         catch (Exception)
                         {
-                            // A request can fail after the portal has already saved part of a batch.
-                            syncNeeded |= !source.LocalImport;
-                            source.RetryAfterUtc = DateTime.UtcNow.AddMinutes(5);
+                            source.RetryAfterUtc = DateTime.UtcNow.AddMinutes(30);
                         }
                         if (closed) return;
                         library.Save();
-                    }
-                    if (connection != null && syncNeeded && DateTime.UtcNow >= nextSync && !webImporting && manualPortalImports == 0)
-                    {
-                        var synced = await SyncPortalAsync(false);
-                        if (synced) syncNeeded = false;
-                        nextSync = DateTime.UtcNow.AddMinutes(5);
                     }
                 }
             }

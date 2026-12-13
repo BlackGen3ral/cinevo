@@ -55,16 +55,28 @@ export default {async fetch(request,env){
    const hasMore = results.length > size;
    return json({items:results.slice(0,size).map(catalogItem),limitReached:hasMore,nextOffset:hasMore?offset+size:null});
   }
-  if(url.pathname==='/api/import'&&request.method==='POST'){
+  if((url.pathname==='/api/import'||url.pathname==='/api/import-local')&&request.method==='POST'){
+   const desktop=url.pathname==='/api/import-local';
    const text=await boundedText(request,8192);let data;try{data=JSON.parse(text);}catch{throw new ImportError('Endereço inválido.');}
    if(typeof data.url!=='string'||data.url.length>4000)throw new ImportError('Cole o endereço da página.');
+   // Old desktop clients retry partial batches without advancing the cursor or syncing D1.
+   if(!desktop && request.headers.has('Authorization')){
+    const message='Atualize o Cinevo para continuar a importação no PC sem gravar no portal.';
+    return json({count:0,changed:0,next:'',pages:0,partial:message,message});
+   }
+   if(!desktop && data.saveToPortal!==true)
+    return json({error:'Recarregue o portal para confirmar a importação.'},409);
    const {items:imported,next,partial,total,pages,totalPages}=await importCatalog(data.url,{catalogPage:data.continuation===true});
-   const statements=[];
+   const statements=[],items=[];
    for(const item of imported){
     const identity = item.canonicalSource ? item.sourceUrl : item.sourceUrl+'|'+item.title.toLowerCase();
     const key=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(owner+'|'+identity));const id=[...new Uint8Array(key)].map(b=>b.toString(16).padStart(2,'0')).join('');
     const available = Object.fromEntries(Object.entries(item).filter(([name, value]) => name !== 'canonicalSource' && value !== '' && value != null));
     if (item.canonicalSource) available.catalogSource = 'wordpress';
+    if(desktop){
+     items.push({...available,id});
+     continue;
+    }
     statements.push(env.DB.prepare(`INSERT INTO catalog_items(id,owner_hash,source_url,title,data,created_at)
       VALUES(COALESCE((SELECT id FROM catalog_items WHERE owner_hash=? AND source_url=?
         AND (?=1 OR json_extract(data,'$.catalogSource')='wordpress') ORDER BY created_at,id LIMIT 1),?),?,?,?,?,?)
@@ -72,6 +84,8 @@ export default {async fetch(request,env){
       WHERE catalog_items.data <> json_patch(catalog_items.data, excluded.data)`)
       .bind(owner,item.sourceUrl,item.canonicalSource?1:0,id,owner,item.sourceUrl,item.title,JSON.stringify(available),new Date().toISOString()));
    }
+   if(desktop) return json({items,count:items.length,next,partial,total,pages,totalPages,
+    message:items.length+' títulos processados no PC.'});
    let changed=0;
    for(let start=0;start<statements.length;start+=40){
     const results=await env.DB.batch(statements.slice(start,start+40));

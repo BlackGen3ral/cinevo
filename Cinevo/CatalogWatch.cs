@@ -79,7 +79,7 @@ public sealed class CatalogSource
 public static class CatalogWatch
 {
     private static readonly TimeSpan HeadInterval = TimeSpan.FromMinutes(30);
-    private static readonly TimeSpan FullInterval = TimeSpan.FromDays(1);
+    private const int AutomaticBatchLimit = 4;
 
     internal static int PageNumber(string address)
     {
@@ -105,59 +105,65 @@ public static class CatalogWatch
         address = new UriBuilder(address) { Fragment = "" }.Uri.AbsoluteUri;
         var source = library.CatalogSources.FirstOrDefault(item => item.Address == address);
         if (source != null) return source;
-        source = new CatalogSource { Address = address, ImportRevision = 1 };
+        source = new CatalogSource { Address = address, ImportRevision = 2 };
         library.CatalogSources.Add(source);
         return source;
     }
 
     public static void Discover(Library library)
     {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var movie in library.Movies.Where(movie => movie.PortalId.Length > 0 &&
             movie.ImportedFrom.Length > 0 && movie.ImportedFrom != movie.SourceUrl))
         {
-            if (!RemoteFiles.IsPublicHttps(movie.ImportedFrom)) continue;
+            if (!seen.Add(movie.ImportedFrom) || !RemoteFiles.IsPublicHttps(movie.ImportedFrom)) continue;
             var url = new UriBuilder(movie.ImportedFrom) { Fragment = "" };
             url.Path = Regex.Replace(url.Path, @"/page/\d+/?$", "/", RegexOptions.IgnoreCase);
             url.Query = string.Join("&", url.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
                 .Where(part => !Regex.IsMatch(part, @"^(?:page|paged)=\d+$", RegexOptions.IgnoreCase)));
             Register(library, url.Uri.AbsoluteUri);
         }
-        foreach (var source in library.CatalogSources.Where(source => source.ImportRevision < 1))
+        foreach (var source in library.CatalogSources.Where(source => source.ImportRevision < 2))
         {
             source.Next = "";
             source.Visited.Clear();
             source.LastCompletedUtc = source.LastHeadCheckUtc = source.RetryAfterUtc = default;
-            source.ImportRevision = 1;
+            source.ImportRevision = 2;
         }
     }
 
     public static bool IsDue(CatalogSource source, DateTime now) => source.RetryAfterUtc <= now &&
-        (source.Next.Length > 0 || now - source.LastCompletedUtc >= FullInterval ||
+        (source.Next.Length > 0 ||
          now - (source.LastHeadCheckUtc > source.LastCompletedUtc ? source.LastHeadCheckUtc : source.LastCompletedUtc) >= HeadInterval);
 
     public static async Task<PortalImportBatch> AdvanceAsync(CatalogSource source,
         Func<string, bool, CancellationToken, Task<PortalImportBatch>> fetch, DateTime now, CancellationToken token)
     {
-        var checkHead = source.Next.Length > 0 ? now - source.LastHeadCheckUtc >= HeadInterval :
-            now - source.LastCompletedUtc < FullInterval;
+        var checkHead = source.Next.Length > 0 && now - source.LastHeadCheckUtc >= HeadInterval;
         var continuation = source.Next.Length > 0 && !checkHead;
         var address = continuation ? source.Next : source.Address;
         var batch = await fetch(address, continuation, token);
         token.ThrowIfCancellationRequested();
         if (batch.Partial.Length > 0)
         {
-            if (!checkHead && batch.Count > 0 && RemoteFiles.IsPublicHttps(batch.Next) && !source.Visited.Contains(batch.Next))
+            if (!checkHead && batch.Count > 0 && RemoteFiles.IsPublicHttps(batch.Next) &&
+                !source.Visited.Contains(batch.Next) && source.Visited.Count < AutomaticBatchLimit - 1)
+            {
+                source.Visited.Add(address);
                 source.Next = batch.Next;
+            }
             source.RetryAfterUtc = now.AddMinutes(5);
             return batch;
         }
         if (!continuation) source.LastHeadCheckUtc = now;
         source.RetryAfterUtc = default;
-        // Recheck the newest pages while preserving a long catalog's backfill cursor.
+        // Manual imports have separate checkpoints. Background scans stop as soon
+        // as we reach existing titles, even after a long time away from the app.
         if (checkHead) return batch;
         source.Visited.Add(address);
         var next = batch.Next;
-        if (next.Length > 0 && (!RemoteFiles.IsPublicHttps(next) || source.Visited.Contains(next))) next = "";
+        if (batch.Count == 0 || batch.Changed < batch.Count || source.Visited.Count >= AutomaticBatchLimit ||
+            !RemoteFiles.IsPublicHttps(next) || source.Visited.Contains(next)) next = "";
         source.Next = next;
         if (next.Length == 0)
         {

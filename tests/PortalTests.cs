@@ -33,6 +33,22 @@ public static class PortalTests
             Check(result.Total == 2 && result.Added == 0 && paging.Requests == 2,
                 "A sincronização deve percorrer o cursor novo e manter o suporte ao portal anterior.");
         }
+        var head = new PagedFeedHandler(item,newItem,false);
+        await PortalService.SyncAsync(library, connection, CancellationToken.None, head, incremental:true);
+        Check(head.Requests == 1, "A abertura deve parar ao alcançar a última página já sincronizada.");
+        var local = new Library();
+        var post = new InlineHandler(item,newItem);
+        var direct = await PortalService.ImportBatchAsync(local,connection,"https://media.w3.org/",false,CancellationToken.None,post);
+        Check(direct.Local && direct.ViaPortal && direct.Changed == 2 && local.Movies.Count == 2,
+            "O lote do app deve entrar no PC diretamente.");
+        var checkpoint = new ImportCheckpoint();
+        checkpoint.ApplyBatch("https://media.w3.org/",direct,DateTime.UtcNow);
+        Check(!checkpoint.SyncNeeded && checkpoint.Next == direct.Next,"O lote não pode disparar uma releitura do D1.");
+        local.Movies[0].Favorite = true;
+        local.Movies[0].PortalId = new string('c',64);
+        direct = await PortalService.ImportBatchAsync(local,connection,direct.Next,true,CancellationToken.None,new InlineHandler(item,newItem));
+        Check(direct.Changed == 0 && local.Movies.Count == 2 && local.Movies[0].Favorite && local.Movies[0].PortalId == new string('c',64),
+            "A atualização não deve substituir a identidade anterior ou duplicar os títulos.");
         var cache = Path.Combine(root, "portal-covers");
         Directory.CreateDirectory(cache);
         string Cached(char letter) => Path.Combine(cache, $"portal-{id}-{new string(letter, 64)}.img");
@@ -66,6 +82,16 @@ public static class PortalTests
         Console.WriteLine("PASS: portal privado, sincronização sem duplicatas, preferências preservadas, download em disco, progresso, cancelamento e credencial DPAPI.");
     }
     private sealed class ImmediateProgress:IProgress<(long Received,long? Total)>{public long Received;public void Report((long Received,long? Total) p)=>Received=p.Received;}
+    private sealed class InlineHandler(params PortalItem[] items):HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken token)
+        {
+            Check(request.Method == HttpMethod.Post && request.RequestUri?.AbsolutePath == "/api/import-local",
+                "O Cinevo não pode usar o endpoint que grava no D1.");
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(
+                JsonSerializer.Serialize(new {items,count=items.Length,next="https://media.w3.org/page/2/",partial="",message="OK",pages=1})) });
+        }
+    }
     private sealed class FeedHandler(params PortalItem[] items):HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken token){Check(request.Headers.Authorization?.Scheme=="Bearer","Token de autenticação ausente");Check(request.RequestUri?.AbsolutePath=="/api/items","A sincronização não deve baixar todas as capas");return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent(JsonSerializer.Serialize(new{items}))});}

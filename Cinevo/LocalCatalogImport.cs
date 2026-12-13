@@ -41,7 +41,7 @@ public partial class MainWindow
         }
         SaveLocalImport(added);
         return new PortalImportBatch(page.Movies.Count, page.Next, "Importação feita diretamente da origem.", "",
-            page.Total, Local: true, Pages: 1, TotalPages: page.TotalPages);
+            page.Total, Local: true, Changed: added.Count, Pages: 1, TotalPages: page.TotalPages);
     }
 
     private static async Task<PublicCatalogPage> ReadPublicCatalogAsync(Uri page, CancellationToken token)
@@ -172,7 +172,7 @@ public partial class MainWindow
             var total = response.Headers.TryGetValues("X-WP-Total", out var totals) && int.TryParse(totals.FirstOrDefault(), out var totalCount) ? totalCount : count;
             var next = new UriBuilder(current) { Query = string.Join("&", query.Where(part => !part.StartsWith("page="))) + "&page=" + (pageNumber + 1) };
             return new PortalImportBatch(count, pageNumber < pages ? next.Uri.AbsoluteUri : "",
-                "Importação recuperada diretamente da origem.", "", total, Local: true, Pages: 1, TotalPages: pages);
+                "Importação recuperada diretamente da origem.", "", total, Local: true, Changed: added.Count, Pages: 1, TotalPages: pages);
         }
         throw new InvalidDataException("A origem redirecionou a importação muitas vezes.");
     }

@@ -114,12 +114,32 @@ test('WordPress public catalog follows every API page with title, cover and syno
  assert.equal(last.next,'');
 });
 
+test('desktop imports return pages without D1 and legacy clients retain their cursor',async()=>{
+ const post=(endpoint,headers,options={})=>mf.dispatchFetch('https://portal.test/api/'+endpoint,{
+  method:'POST',headers,body:JSON.stringify({url:'https://wp.example.org/',...options})});
+ const old=await (await post('import',headers)).json();
+ assert.equal(old.count,0);assert.equal(old.changed,0);assert.ok(old.partial);assert.equal(old.next,'');
+ const blocked=await post('import',headers,{saveToPortal:true});
+ assert.equal((await blocked.json()).changed,0);
+ assert.equal((await post('import',{Cookie:'cinevo_session='+key})).status,409);
+ const first=await (await post('import-local',headers)).json();
+ assert.equal(first.items.length,8);assert.equal(first.total,10);assert.ok(first.next);
+ const last=await (await post('import-local',headers,{url:first.next,continuation:true})).json();
+ assert.equal(last.items.length,2);assert.equal(last.next,'');
+ const again=await (await post('import-local',headers)).json();
+ assert.deepEqual(first.items,again.items);
+ const second=await (await post('import-local',{Authorization:'Bearer '+'d'.repeat(64)})).json();
+ assert.notEqual(first.items[0].id,second.items[0].id);
+ const {n}=await db.prepare("SELECT count(*) AS n FROM catalog_items WHERE source_url LIKE 'https://wp.example.org/%'").first();
+ assert.equal(n,0);
+});
+
 test('switching legacy catalog to WordPress preserves IDs and concurrent imports do not duplicate titles',async()=>{
  const owner=createHash('sha256').update(key).digest('hex');
  const id='e'.repeat(64),source='https://wp.example.org/film-10';
  await db.prepare('INSERT INTO catalog_items(id,owner_hash,source_url,title,data,created_at) VALUES(?,?,?,?,?,?)')
   .bind(id,owner,source,'Título antigo com qualidade',JSON.stringify({title:'Título antigo com qualidade',sourceUrl:source,downloadUrl:'https://wp.example.org/a.mp4'}),'2020-01-01').run();
- const run=()=>mf.dispatchFetch('https://portal.test/api/import',{method:'POST',headers,body:JSON.stringify({url:'https://wp.example.org/'})});
+ const run=()=>mf.dispatchFetch('https://portal.test/api/import',{method:'POST',headers:{Cookie:'cinevo_session='+key},body:JSON.stringify({url:'https://wp.example.org/',saveToPortal:true})});
  const responses=await Promise.all([run(),run()]);
  for(const response of responses)assert.equal(response.status,200);
  const {results}=await db.prepare('SELECT id,data FROM catalog_items WHERE owner_hash=? AND source_url LIKE ?').bind(owner,'https://wp.example.org/%').all();

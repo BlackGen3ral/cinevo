@@ -1,8 +1,8 @@
-# Cinevo 0.1.86 · Beta
+# Cinevo 0.1.87 · Beta
 
 **Seu cinema, em casa.** Gerenciador de filmes locais para Windows, com interface em português, instalador simples e atualizações pelo GitHub.
 
-[Baixar o instalador Beta](https://github.com/BlackGen3ral/cinevo/releases/download/v0.1.86-beta.87/Cinevo-Setup.exe) · [Portal online](https://cinevo-portal.arthurgabrielfera.workers.dev) · [Versões](https://github.com/BlackGen3ral/cinevo/releases)
+[Baixar o instalador Beta](https://github.com/BlackGen3ral/cinevo/releases/download/v0.1.87-beta.88/Cinevo-Setup.exe) · [Portal online](https://cinevo-portal.arthurgabrielfera.workers.dev) · [Versões](https://github.com/BlackGen3ral/cinevo/releases)
 
 O Cinevo está em **Beta**: esta é a versão inicial de desenvolvimento, ainda sujeita a ajustes e melhorias.
 
@@ -82,7 +82,7 @@ O histórico detalhado e a situação Abandonado ficam salvos por perfil **neste
 
 Em **Filmes importados**, filtre pelo site ou escolha apenas filmes ou séries. As séries ficam reunidas pelo nome dentro de cada site, com temporadas e episódios em ordem quando identificados. Reimportar um catálogo preserva sinopses, capas e links encontrados em importações anteriores quando a listagem fornece menos informações.
 
-O Cinevo instalado acompanha os endereços importados ao iniciar e verifica novidades a cada 30 minutos enquanto permanece aberto e conectado à internet. Os novos títulos chegam a **Filmes importados**. Catálogos grandes são percorridos em lotes, com continuação salva entre sessões e nova tentativa após falhas temporárias. Catálogos já presentes na biblioteca são reconhecidos pelo endereço de origem.
+O Cinevo instalado acompanha os endereços importados ao iniciar e verifica novidades a cada 30 minutos enquanto permanece aberto e conectado à internet. Os novos títulos chegam a **Filmes importados**. A busca automática para ao encontrar títulos conhecidos ou após quatro lotes por origem. Use **Buscar novamente** para revisar um catálogo completo. A importação solicitada pelo usuário mantém a continuação entre sessões e tenta novamente após falhas temporárias. Catálogos já presentes na biblioteca são reconhecidos pelo endereço de origem.
 
 Para repetir uma busca manualmente, abra **Filmes importados → Buscar novamente**, escolha um dos **Endereços adicionados** e clique em **Buscar novamente**. O app mostra o progresso e permite pausar e continuar a importação.
 
@@ -108,9 +108,9 @@ Em **Mais informações → Remover da biblioteca**, arquivos locais continuam n
 
 Para usar só pelo navegador, abra **Ver detalhes** no portal. Ali você pode reproduzir vídeos compatíveis com o navegador e abrir as opções de download publicadas pela origem. A conexão com o app é opcional.
 
-No Cinevo, clique em **Importar endereço** na biblioteca e cole o link HTTPS de um catálogo ou filme. No [portal Cinevo](https://cinevo-portal.arthurgabrielfera.workers.dev), cole o mesmo tipo de endereço e clique em **Importar**. Nos dois casos, a importação segue as próximas páginas que encontra e pode ser pausada e retomada. A origem pode limitar a leitura se exigir login ou carregar os títulos apenas por scripts.
+No Cinevo, clique em **Importar endereço** na biblioteca e cole o link HTTPS de um catálogo ou filme. No [portal Cinevo](https://cinevo-portal.arthurgabrielfera.workers.dev), cole o mesmo tipo de endereço e clique em **Importar**. O aplicativo salva os títulos diretamente no PC e segue as próximas páginas automaticamente. Eles também ficam acessíveis pela TV pareada. No navegador, cada clique salva um lote na coleção do portal e consome gravações do D1. Clique em **Continuar importação** para o próximo lote. A origem pode limitar a leitura se exigir login ou carregar os títulos apenas por scripts.
 
-Ao importar um endereço pela primeira vez no app, o Cinevo usa a coleção conectada ou cria uma nova coleção privada. Se você já usa uma coleção no navegador, use **Conectar ao app** no portal para baixar o arquivo de conexão. No Cinevo, abra **Portal online → Conectar portal** e escolha esse arquivo. O botão **Abrir meu portal** abre a coleção conectada ao Cinevo no navegador.
+O app pode usar o Worker para interpretar a página da origem sem gravar os resultados no D1. Ao abrir o Cinevo, a sincronização da coleção do portal lê as páginas mais recentes até alcançar a última importação conhecida. Use **Sincronizar portal** para revisar a coleção online completa. Se você já usa uma coleção no navegador, use **Conectar ao app** no portal para baixar o arquivo de conexão. No Cinevo, abra **Portal online → Conectar portal** e escolha esse arquivo. O botão **Abrir meu portal** abre a coleção conectada ao Cinevo no navegador.
 
 Títulos novos entram primeiro na aba **Filmes importados**. Use **Adicionar à biblioteca** no pôster ou nos detalhes para incluí-los na coleção principal. Os títulos que já estavam na biblioteca continuam lá. As capas são copiadas para o cache local. Ao remover um título no portal, a cópia já sincronizada no PC é preservada. Os vídeos e as notas locais ficam no PC.
 
@@ -152,7 +152,7 @@ WPF, C# e .NET 10. Sem dependências NuGet de terceiros. O runtime .NET e as bib
 
 ```powershell
 dotnet run --project tests/Cinevo.Tests.csproj -c Release
-./scripts/build.ps1 -Version 0.1.86-beta.87
+./scripts/build.ps1 -Version 0.1.87-beta.88
 ```
 
 Pré-requisitos de compilação: .NET SDK 10 e Inno Setup 6 ou 7. Para um compilador fora do local padrão, passe `-InnoCompiler C:\caminho\ISCC.exe`. `scripts/icon.ps1` regenera o ícone ICO em seis tamanhos e a imagem PNG.

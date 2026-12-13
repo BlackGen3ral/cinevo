@@ -154,7 +154,8 @@ public partial class MainWindow
             var connection=PortalService.LoadConnection();
             if(connection==null){if(manual)Status.Text="Abra Portal online e importe o arquivo de conexão uma vez.";return false;}
             if(manual)Status.Text="Sincronizando sua coleção online…";
-            var result = await PortalService.SyncAsync(library, connection, lifetime.Token);
+            var result = await PortalService.SyncAsync(library, connection, lifetime.Token, incremental: !manual && !showResult);
+            if (manual || showResult) CatalogWatch.Discover(library);
             if (closed) return false;
             library.Save();
             Refresh();
