@@ -186,3 +186,24 @@
   .hero:not(.has-panorama):not([data-art=wide]) .hero-art { opacity: .3; }
   .library-tabs .button, .library-actions .button { font-size: 11px; padding-inline: 8px; }
 }
+
+.space-dialog .smart-body, .reconnect-results { display: grid; gap: 14px; min-width: 0; }
+.space-dialog .smart-body > .button, .reconnect-results > .button { justify-self: start; }
+.space-list { display: grid; gap: 6px; padding: 0; margin: 0; overflow: auto; max-height: 48vh; }
+.space-list li { display: flex; align-items: center; gap: 8px; padding: 9px 12px; background: #ffffff06; border: 1px solid var(--fine-edge); border-radius: 13px; }
+.space-list label, .space-list .space-title { flex: 1; display: flex; align-items: center; gap: 10px; font-size: 14px; cursor: pointer; text-align: left; }
+.space-list label input { width: 17px; height: 17px; accent-color: var(--accent); }
+.space-list .space-title { display: grid; gap: 3px; justify-content: start; border: none; background: transparent; overflow-wrap: anywhere; }
+.space-list small { color: #bfc6dc; font-weight: 400; }
+.space-list .space-move { font-size: 17px; padding: 7px 12px; min-width: 36px; }
+.space-list .space-move:disabled { opacity: .28; }
+.reconnect-results li { display: grid; gap: 4px; overflow-wrap: anywhere; }
+.poster .watch-availability { position: absolute; left: 9px; top: 9px; z-index: 2; padding: 5px 9px; border-radius: 9px; background: #080b18de; border: 1px solid #ffffff26; font: 600 11px/1.2 'Segoe UI',sans-serif; color: white; }
+.transfer-health { display: flex; flex-wrap: wrap; gap: 5px 18px; margin-block: 10px; color: #bbc3d9; font-size: 12px; font-variant-numeric: tabular-nums; }
+.transfer-health span:first-child { color: #e1e5ff; font-weight: 600; }
+.transfer-health span:first-child::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: currentColor; }
+.transfer-card[data-status=active] .transfer-health span:first-child::before { background: var(--accent); }
+
+.space-dialog .surface-heading { flex: 1; }
+.space-dialog .surface-heading h2 { max-width: none; }
+.space-dialog .space-list .space-move { font-size: 18px; line-height: 1; }

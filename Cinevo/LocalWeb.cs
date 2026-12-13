@@ -123,16 +123,17 @@ internal sealed class LocalWeb(Func<string, string, int, int, string?, string?, 
         app.MapGet("/api/player/preview/{id}", async (string id, long position, HttpContext context) =>
             preview != null && await preview(id, position, context.RequestAborted) is { } data
                 ? Results.Bytes(data, "image/jpeg") : Results.NotFound());
-        app.MapPost("/api/action", async Task<IResult> (HttpContext context) => await ApplyAction(context, false));
-        app.MapPost("/api/movie-editor/save", async Task<IResult> (HttpContext context) => await ApplyAction(context, true));
+        app.MapPost("/api/action", async Task<IResult> (HttpContext context) => await ApplyAction(context, null));
+        app.MapPost("/api/movie-editor/save", async Task<IResult> (HttpContext context) => await ApplyAction(context, "movie-edit-save"));
+        app.MapPost("/api/watchlist/order", async Task<IResult> (HttpContext context) => await ApplyAction(context, "space-order"));
 
-        async Task<IResult> ApplyAction(HttpContext context, bool editorSave)
+        async Task<IResult> ApplyAction(HttpContext context, string? bulkCommand)
         {
             if (context.Request.Headers.Origin != origin || !context.Request.HasJsonContentType()) return Results.StatusCode(403);
-            if (editorSave && context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } size)
-                size.MaxRequestBodySize = 2 * 1024 * 1024;
+            if (bulkCommand != null && context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } size)
+                size.MaxRequestBodySize = bulkCommand == "space-order" ? 4 * 1024 * 1024 : 2 * 1024 * 1024;
             var command = await context.Request.ReadFromJsonAsync<WebAction>(JsonOptions, context.RequestAborted);
-            if (string.IsNullOrWhiteSpace(command?.Name) || (command.Name == "movie-edit-save") != editorSave) return Results.BadRequest();
+            if (string.IsNullOrWhiteSpace(command?.Name) || (bulkCommand != null ? command.Name != bulkCommand : command.Name is "movie-edit-save" or "space-order")) return Results.BadRequest();
             try { return await action(command) is { } result ? Results.Json(result) : Results.NoContent(); }
             catch (InvalidDataException ex) { return Results.BadRequest(new { error = ex.Message }); }
             catch (OperationCanceledException) { return Results.Json(new { error = "A operação demorou para responder ou foi cancelada. Tente novamente." }, statusCode: 503); }

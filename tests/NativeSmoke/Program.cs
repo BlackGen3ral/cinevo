@@ -26,6 +26,7 @@ try
     player.Open(video, IntPtr.Zero);
     for (var i = 0; i < 100 && (player.State != 3 || player.Time < 400); i++) { if (player.State == 7) throw new Exception("Falha ao decodificar o AVI"); Thread.Sleep(100); }
     if (player.State != 3 || player.Time < 300 || player.Length < 5000) throw new Exception($"Vídeo não avançou: state={player.State}, time={player.Time}, length={player.Length}");
+    _ = player.TrackLanguages();
     player.Pause(true); Thread.Sleep(300); if (player.State != 4) throw new Exception("Pausa não funcionou");
     player.Time = 4000; player.Pause(false); Thread.Sleep(700); if (player.Time < 3900) throw new Exception("Busca na linha do tempo não funcionou");
     Console.WriteLine($"PASS: LibVLC real decodificou AVI em caminho Unicode, reproduziu, pausou e avançou para {player.Time}ms.");

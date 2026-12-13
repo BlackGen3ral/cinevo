@@ -311,3 +311,13 @@ html:has(.desktop-player[open]) { overflow: hidden; }
   .desktop-player-controls { padding: 8px 10px 10px; border-radius: 15px; }
   .desktop-up-next { bottom: 160px; }
 }
+
+.desktop-track-tabs { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.desktop-player .desktop-track-tabs .button { padding-inline: 4px; }
+.desktop-track-panel small { color: var(--player-muted); line-height: 1.5; }
+.desktop-track-panel strong { margin-top: 6px; font-size: 14px; }
+.shortcut-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px; }
+.shortcut-row .button { min-width: 74px; }
+.desktop-player .skip-intro { position: absolute; bottom: clamp(166px,25vh,230px); right: var(--player-edge); background: #111420dc; color: white; border: 1px solid #ffffff50; }
+.desktop-player.controls-hidden .skip-intro { visibility: hidden; pointer-events: none; }
+@media(max-width:740px) { .desktop-track-settings { right: -46px; } }

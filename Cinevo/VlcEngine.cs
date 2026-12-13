@@ -87,8 +87,47 @@ public sealed partial class VlcEngine : IDisposable
     }
     public void Dispose() { if (player != IntPtr.Zero) { Native.libvlc_media_player_stop(player); Native.libvlc_media_player_release(player); player = IntPtr.Zero; } if (instance != IntPtr.Zero) { Native.libvlc_release(instance); instance = IntPtr.Zero; } capture?.Dispose();capture=null; }
     [StructLayout(LayoutKind.Sequential)] private struct TrackDescription { public int Id; public IntPtr Name; public IntPtr Next; }
+
+    // libvlc_media_track_t (VLC 3). Read language tags once after the stream opens.
+    [StructLayout(LayoutKind.Sequential)]
+    private struct StreamInfo
+    {
+        public uint Codec, Original;
+        public int Id, Type, Profile, Level;
+        public IntPtr Details;
+        public uint Bitrate;
+        public IntPtr Language, Description;
+    }
+
+    internal Dictionary<(bool Audio, int Id),string> TrackLanguages()
+    {
+        var result = new Dictionary<(bool,int),string>();
+        var media = Native.libvlc_media_player_get_media(player);
+        if (media == IntPtr.Zero) return result;
+        try
+        {
+            var count = Native.libvlc_media_tracks_get(media, out var array);
+            if (array == IntPtr.Zero) return result;
+            try
+            {
+                for (var i = 0; i < count; i++)
+                {
+                    var track = Marshal.PtrToStructure<StreamInfo>(Marshal.ReadIntPtr(array, i * IntPtr.Size));
+                    if (track.Type is 0 or 2 && Marshal.PtrToStringUTF8(track.Language) is { Length: > 0 and < 24 } language)
+                        result[(track.Type == 0,track.Id)] = language;
+                }
+            }
+            finally { Native.libvlc_media_tracks_release(array, count); }
+        }
+        finally { Native.libvlc_media_release(media); }
+        return result;
+    }
+
     private static partial class Native
     {
+        [DllImport("libvlc", CallingConvention = CallingConvention.Cdecl)] internal static extern IntPtr libvlc_media_player_get_media(IntPtr player);
+        [DllImport("libvlc", CallingConvention = CallingConvention.Cdecl)] internal static extern uint libvlc_media_tracks_get(IntPtr media, out IntPtr tracks);
+        [DllImport("libvlc", CallingConvention = CallingConvention.Cdecl)] internal static extern void libvlc_media_tracks_release(IntPtr tracks, uint count);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] internal delegate IntPtr LockCallback(IntPtr opaque,IntPtr planes);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] internal delegate void UnlockCallback(IntPtr opaque,IntPtr picture,IntPtr planes);
         [DllImport("libvlc",CallingConvention=CallingConvention.Cdecl)] internal static extern void libvlc_video_set_callbacks(IntPtr player,LockCallback locked,UnlockCallback unlocked,IntPtr display,IntPtr opaque);

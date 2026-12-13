@@ -72,6 +72,7 @@ public sealed record ScheduledTorrent(string Hash, DateTime At, bool External = 
 public sealed class Library
 {
     public Dictionary<string,Dictionary<string,WatchRecord>> WatchHistory {get;set;}=[];
+    public Dictionary<string,PersonalSpace> Spaces { get; set; } = [];
     public Dictionary<string,VisualStyle> VisualStyles { get; set; } = [];
     public List<ViewerProfile> Profiles { get; set; } = [new("principal","Principal")];
     public string ActiveViewer { get; set; } = "principal";

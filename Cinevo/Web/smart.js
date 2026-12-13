@@ -64,7 +64,7 @@ function openDownloadLimits() {
   const limit=smartField(form,'Limite global de download (KiB/s; 0 = ilimitado)',0,'number');
   view.body.append(node('p','meta','Esses controles alteram a fila e o limite global do motor de downloads. O agendamento de início está nas opções de cada transferência.'));
   smartCall('smart-limits-read').then(data=>{active.value=Math.max(1,data.active);limit.value=Math.max(0,data.limit);}).catch(error=>view.status.textContent=error.message);
-  smartSubmit(form,'Aplicar ao qBittorrent',async()=>{await smartCall('smart-limits',null,{active:+active.value,limit:Math.round(+limit.value)});view.status.textContent='Fila e limite aplicados.';},view.status);
+  smartSubmit(form,'Aplicar à fila',async()=>{await smartCall('smart-limits',null,{active:+active.value,limit:Math.round(+limit.value)});view.status.textContent='Fila e limite aplicados.';},view.status);
 }
 async function organizeTorrent(hash) {
   const view=smartDialog('Organizar download', 'download');const actions=node('div','actions');view.body.append(actions);

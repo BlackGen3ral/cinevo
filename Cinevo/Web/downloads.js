@@ -4,7 +4,7 @@ let transferRequest;
 let transferRefreshQueued = false;
 
 async function transferAction(name, id, address, downloadFolder) {
-  const response = await request('/api/action', {
+  const response = await request(name === 'space-order' ? '/api/watchlist/order' : '/api/action', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name, id, address, downloadFolder })
@@ -46,6 +46,38 @@ function setText(element, value) {
   if (element.textContent !== value) element.textContent = value;
 }
 
+
+function transferMonitor() {
+  // Keep only recent samples while the Downloads page is being observed.
+  let samples = [], lastChange, start, engine;
+  return (item, external, now = performance.now()) => {
+    const [label, mode] = transferState(item);
+    const bytes = item.completed || 0;
+    const previous = samples.at(-1);
+    const active = mode === 'active' || /stalled/i.test(item.state);
+    if (!active || engine !== external || !previous || bytes < previous.bytes || now - previous.now > 6000) {
+      samples = [];
+      engine = external;
+      lastChange = null;
+      start = now;
+    }
+    if (!active) return mode === 'done' ? [] : [item.scheduled ? 'Aguardando o horário programado' :
+      /queued/i.test(item.state) ? 'Aguardando vaga na fila' : label];
+    if (samples.length && bytes > previous.bytes) lastChange = now;
+    samples.push({now, bytes});
+    while (samples.length > 1 && (samples[0].now < now - 30000 || samples.length > 40)) samples.shift();
+    const seconds = (now - samples[0].now) / 1000;
+    const rate = seconds >= 1 ? Math.round((bytes - samples[0].bytes) / seconds) : null;
+    const elapsed = Math.floor((now - (lastChange ?? start)) / 1000);
+    const status = item.seeds === 0 && item.leechers === 0 ? 'Buscando pares' :
+      elapsed >= 10 ? 'Aguardando dados' : item.seeds > 0 ? item.seeds + (item.seeds === 1 ? ' fonte completa' : ' fontes completas') :
+      item.seeds === 0 ? 'Sem fonte completa conectada' : label;
+    return [status,rate === null ? 'Medindo velocidade…' : 'Média (' + Math.round(seconds) + ' s) · ' + storageSize(rate) + '/s',
+      lastChange === null ? (elapsed ? 'Sem avanço há ' + timeLeft(elapsed) : 'Iniciando leitura') :
+      elapsed === 0 ? 'Dados recebidos agora' : 'Último avanço há ' + timeLeft(elapsed)];
+  };
+}
+
 function createTransferCard(hash) {
  const card=node('article','transfer-card');card.dataset.hash=hash;card.setAttribute('aria-labelledby','transfer-title-'+hash);
  const artwork=node('div','transfer-art');const fallback=node('span','surface-emblem transfer-art-fallback');fallback.dataset.icon='download';fallback.setAttribute('aria-hidden','true');artwork.append(fallback);let coverKey='';
@@ -62,8 +94,15 @@ function createTransferCard(hash) {
  menu.append(button('Fila e episódios','secondary',()=>{extra.open=false;organizeTorrent(hash);}),reannounce,button('Remover da fila','secondary',()=>{extra.open=false;confirmRemoval('Remover transferência?',title.textContent+' sai da fila. Os arquivos ficam no PC.',async()=>{await transferAction('torrent-remove',hash);refreshTransfers(true);});}));
  actions.append(control,diagnose,extra);foot.append(actions);
  const technical=node('details','transfer-technical'),technicalLabel=node('summary','','Arquivo e informações'),fileName=node('small','transfer-filename');technical.append(technicalLabel,fileName);
- body.append(header,metrics,track,vitals,rates,foot,technical);card.append(artwork,body);
- return {card,update(item){
+ const monitor=transferMonitor(), health=node('div','transfer-health');
+ health.setAttribute('aria-label','Diagnóstico ao vivo');
+ health.title='Média calculada pelo avanço do arquivo nos últimos 30 segundos observados nesta aba.';
+ body.append(header,metrics,track,vitals,health,rates,foot,technical);card.append(artwork,body);
+ return {card,update(item,external){
+  const readings=monitor(item,external);
+  health.hidden=!readings.length;
+  while(health.childElementCount>readings.length)health.lastChild.remove();
+  readings.forEach((reading,i)=>{if(!health.children[i])health.append(node('span'));setText(health.children[i],reading);});
   const [label,color]=transferState(item),progress=Math.max(0,Math.min(100,(item.progress||0)*100)),value=Math.floor(progress*10)/10;
   card.dataset.name=item.movie?.title||item.name||hash;card.dataset.progress=progress;card.dataset.speed=item.speed||0;card.dataset.priority=item.priority||0;
   setText(title,card.dataset.name);setText(fileName,item.name||card.dataset.name);setText(technicalLabel,item.priority>0?'Arquivo · posição '+item.priority+' na fila':'Arquivo e informações');
@@ -72,7 +111,7 @@ function createTransferCard(hash) {
   const peers=Number.isInteger(item.seeds)&&item.seeds>=0&&Number.isInteger(item.leechers)&&item.leechers>=0?item.seeds+item.leechers:null;setText(peersValue,peers==null?'—':peers.toLocaleString('pt-BR'));
   setText(badge,label);badge.dataset.status=color;setText(percent,value.toLocaleString('pt-BR',{maximumFractionDigits:1})+'%');setText(bytes,storageSize(item.completed)+(item.size>0?' de '+storageSize(item.size):''));fill.style.width=value+'%';track.setAttribute('aria-valuenow',value);
   const waiting=/meta|stalledDL/i.test(item.state||'')&&color==='wait';reannounce.hidden=!waiting;
-  setText(rates,(item.scheduled?'Programado para '+new Date(item.scheduled).toLocaleString('pt-BR'):'')||item.fallback||(waiting?(peers===0?'A origem ainda não tem pares conectados. Consulte o diagnóstico para entender o motivo.':'Aguardando os pares enviarem os dados do torrent.'):color==='done'?'O vídeo está disponível no PC. Os arquivos são preservados ao remover da fila.':''));rates.hidden=!rates.textContent;
+  setText(rates,(item.scheduled?'Programado para '+new Date(item.scheduled).toLocaleString('pt-BR'):'')||item.fallback||(color==='done'?'O vídeo está disponível no PC. Os arquivos são preservados ao remover da fila.':''));rates.hidden=!rates.textContent;
   const nextMode=color==='done'?'torrent-files':color==='paused'?'torrent-resume':'torrent-pause';card.dataset.status=color;
   if(mode!==nextMode){mode=nextMode;control.dataset.action=mode;control.dataset.icon=mode==='torrent-pause'?'pause':'play';setText(control,mode==='torrent-files'?'Assistir agora':mode==='torrent-resume'?'Retomar download':'Pausar download');}
   control.hidden=color==='error'||/checking|moving|allocating/i.test(item.state||'');
@@ -111,7 +150,7 @@ function renderTransfers(data) {
     current.add(item.hash);
     if (!transferCards.has(item.hash)) transferCards.set(item.hash, createTransferCard(item.hash));
     const entry = transferCards.get(item.hash);
-    entry.update(item);
+    entry.update(item, data.external);
     if (rows.children[index] !== entry.card) rows.insertBefore(entry.card, rows.children[index] || null);
   }
   for (const [hash, entry] of transferCards) {

@@ -77,6 +77,7 @@
         <div>
           <button data-command="add-folder">Adicionar pasta</button>
           <button data-command="folders">Gerenciar pastas</button>
+          <button class="reconnect-videos">Reconectar vídeos</button>
           <button id="scan" data-command="scan">Atualizar arquivos</button>
           <button data-command="covers">Buscar ou pausar capas</button>
           <button data-command="portal">Portal online</button>
@@ -160,7 +161,7 @@
         <label class="setting-toggle"><span><strong>Buscar informações dos filmes</strong><small>Usar título e ano para encontrar capas, sinopses e trailers.</small></span><input id="setting-auto-covers" type="checkbox"></label>
         <button class="button primary" type="submit" data-icon="save">Salvar preferências</button>
       </form>
-      <section class="settings-card"><h3>Biblioteca</h3><div class="actions"><button class="button secondary" data-command="add-folder">Adicionar pasta</button><button class="button secondary" data-command="folders">Gerenciar pastas</button><button id="settings-backup" class="button secondary">Exportar cópia</button><button id="settings-data" class="button secondary">Abrir pasta de dados</button></div><button id="settings-clear" class="button secondary danger-action">Limpar biblioteca</button></section>
+      <section class="settings-card"><h3>Biblioteca</h3><div class="actions"><button class="button secondary" data-command="add-folder">Adicionar pasta</button><button class="button secondary" data-command="folders">Gerenciar pastas</button><button class="button secondary reconnect-videos">Reconectar vídeos</button><button id="settings-backup" class="button secondary">Exportar cópia</button><button id="settings-data" class="button secondary">Abrir pasta de dados</button></div><button id="settings-clear" class="button secondary danger-action">Limpar biblioteca</button></section>
       <section class="settings-card"><h3 id="settings-version">Cinevo · Beta</h3><div class="actions"><button class="button primary" data-command="update">Atualizar e reiniciar</button><button id="settings-news" class="button secondary">Ver novidades</button></div><p>Player integrado com LibVLC / VideoLAN. Licenças disponíveis na pasta do aplicativo.</p></section>
     </section>
     <section id="settings-connection" role="tabpanel" aria-labelledby="tab-connection" hidden>
@@ -197,23 +198,24 @@
     </div>
     <section id="news-current" class="news-panel" role="tabpanel" aria-labelledby="news-current-tab">
       <div class="news-release">
-        <h3>Cinevo 0.1.84</h3>
+        <h3>Cinevo 0.1.85</h3>
         <span class="news-beta">Beta</span>
       </div>
       <div class="news-groups">
         <section class="news-category" data-kind="added">
           <h4>Recursos adicionados</h4>
           <ul>
-            <li>Nova abertura, destaque panorâmico com tempo restante e capas horizontais em Continue assistindo.</li>
-            <li>Música ambiente com volume por perfil e pausa automática durante filmes e trailers.</li>
-            <li>O catálogo reutiliza a ordenação ao carregar mais páginas.</li>
+            <li>Quero assistir por perfil, com ordem personalizada e indicação de quais títulos estão no PC.</li>
+            <li>Personalize a ordem e a visibilidade das fileiras da página inicial.</li>
+            <li>O player lembra idiomas identificados por série, aceita atalhos personalizados e permite marcar o fim da abertura por temporada.</li>
+            <li>Downloads mostram a média recente, o tempo sem avanço e o estado da fila e dos pares.</li>
+            <li>Reconecte vídeos movidos para outra pasta sem perder favoritos e progresso. Revise os vínculos antes de confirmar.</li>
           </ul>
         </section>
         <section class="news-category" data-kind="fixed">
           <h4>Correções</h4>
           <ul>
-            <li>O destaque volta ao limpar a busca e as fileiras da biblioteca permanecem ao carregar mais títulos.</li>
-            <li>As animações de fundo pausam durante a reprodução.</li>
+            <li>O botão de aplicar limites da fila deixou de sugerir que o qBittorrent é obrigatório.</li>
           </ul>
         </section>
       </div>

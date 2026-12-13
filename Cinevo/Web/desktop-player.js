@@ -67,14 +67,58 @@
     const subtitlePanel = node('div', 'desktop-track-panel');
     const audioTab = button('Áudio', 'secondary', () => selectTrackPanel(false));
     const subtitleTab = button('Legendas', 'secondary', () => selectTrackPanel(true));
-    function selectTrackPanel(showSubtitles) {
-      audioPanel.hidden = showSubtitles;
-      subtitlePanel.hidden = !showSubtitles;
-      audioTab.setAttribute('aria-pressed', String(!showSubtitles));
-      subtitleTab.setAttribute('aria-pressed', String(showSubtitles));
+
+    const optionsPanel = node('div', 'desktop-track-panel');
+    const optionsTab = button('Ajustes','secondary', () => selectTrackPanel('options'));
+    const preferenceNote = node('small','series-preference');
+    const introLabel = node('small');
+    const clearIntro = button('Limpar marca','secondary', () => run('player-intro','clear'));
+    const skipIntro = button('Pular abertura','secondary skip-intro', () => {
+      canvas.focus({preventScroll:true});
+      run('player-seek',String(info.introEnd));
+    });
+    skipIntro.hidden = true;
+    screen.append(skipIntro);
+    if (info.series) {
+      optionsPanel.append(node('strong','','Abertura da temporada'),introLabel,
+        button('Marcar fim da abertura aqui','secondary',() => run('player-intro','set')), clearIntro,
+        node('strong','','Idiomas desta série'), preferenceNote,
+        button('Esquecer idiomas','secondary', () => run('player-reset-languages')));
     }
-    trackTabs.append(audioTab, subtitleTab);
-    settingsBody.append(trackTabs, audioPanel, subtitlePanel);
+    const keyNames = {Space:'Espaço',ArrowLeft:'←',ArrowRight:'→',ArrowUp:'↑',ArrowDown:'↓'};
+    const keyLabel = key => keyNames[key] || key.replace(/^(Key|Digit)/,'');
+    const keyButtons = new Map();
+    let recording;
+    function resetRecording() {
+      if (recording) keyButtons.get(recording).textContent = keyLabel(info.keys[recording]);
+      recording = null;
+    }
+    optionsPanel.append(node('strong','','Atalhos do perfil'),node('small','','Clique na tecla e pressione uma letra, número, seta ou espaço.'));
+    for (const [name,label] of Object.entries({toggle:'Reproduzir ou pausar',back:'Voltar 10 s',forward:'Avançar 10 s',
+        fullscreen:'Tela cheia',mute:'Silenciar',intro:'Pular abertura'})) {
+      const row = node('div','shortcut-row');
+      const key = button(keyLabel(info.keys[name]), 'secondary', () => {
+        resetRecording();
+        recording = name;
+        key.textContent = 'Tecla…';
+      });
+      key.onblur = resetRecording;
+      key.setAttribute('aria-label','Alterar atalho de ' + label);
+      keyButtons.set(name,key);
+      row.append(node('span','',label),key);
+      optionsPanel.append(row);
+    }
+    optionsPanel.append(button('Restaurar atalhos','secondary',() => run('player-keys',JSON.stringify(info.defaultKeys))));
+    function selectTrackPanel(panel) {
+      audioPanel.hidden = panel !== false;
+      subtitlePanel.hidden = panel !== true;
+      optionsPanel.hidden = panel !== 'options';
+      audioTab.setAttribute('aria-pressed', String(!audioPanel.hidden));
+      subtitleTab.setAttribute('aria-pressed', String(!subtitlePanel.hidden));
+      optionsTab.setAttribute('aria-pressed', String(!optionsPanel.hidden));
+    }
+    trackTabs.append(audioTab, subtitleTab, optionsTab);
+    settingsBody.append(trackTabs, audioPanel, subtitlePanel, optionsPanel);
     selectTrackPanel(false);
     function trackControl(panel, label, action) {
       const wrap = node('label');
@@ -101,6 +145,12 @@
       if (delay.reportValidity()) run('player-delay', delay.value);
     }));
     subtitlePanel.append(subtitleTools, button('Carregar arquivo de legenda', 'secondary', () => run('player-add-subtitle')));
+    if (info.series) {
+      for (const [panel,select,action] of [[audioPanel,audio,'player-audio'],[subtitlePanel,subtitle,'player-subtitle']]) {
+        panel.append(node('small','','Ao trocar a faixa, o Cinevo lembra o idioma identificado para os próximos episódios.'),
+          button('Usar na série','secondary',() => { if (!select.disabled) run(action,select.value); }));
+      }
+    }
     settings.append(settingsBody);
 
     const transport = node('div', 'desktop-transport');
@@ -227,6 +277,16 @@
       mute.dataset.icon = data.volume ? 'volume' : 'muted';
       mute.textContent = mute.title = data.volume ? 'Silenciar' : 'Restaurar volume';
       next.hidden = !data.nextId;
+      skipIntro.hidden = !data.series || ![3,4].includes(data.state) || !data.introEnd ||
+        data.introEnd >= data.duration || data.position >= data.introEnd || settings.open;
+      if (settings.open) {
+        for (const [name,key] of keyButtons)
+          if (recording !== name) setText(key,keyLabel(data.keys[name]));
+        clearIntro.hidden = !data.introEnd;
+        setText(introLabel,data.introEnd ? 'Pular até ' + timeLabel(data.introEnd) + ' nesta temporada.' : 'Pause no fim da abertura para salvar o ponto.');
+        const language = code => ({off:'Desativado',por:'Português',eng:'Inglês',spa:'Espanhol',fra:'Francês',deu:'Alemão',jpn:'Japonês',ita:'Italiano',kor:'Coreano'})[code] || code || 'Padrão';
+        setText(preferenceNote,'Áudio · ' + language(data.seriesAudio) + ' / Legendas · ' + language(data.seriesSubtitle));
+      }
       elapsed.textContent = timeLabel(scrubbing ? Number(timeline.value) : data.position);
       duration.textContent = timeLabel(data.duration);
       timeline.max = String(Math.max(1, data.duration));
@@ -297,6 +357,9 @@
         }
         update(await transferAction(action, session, value));
         success = true;
+        if (action === 'player-keys') showMessage('Atalhos salvos para este perfil.');
+        if (info.series && (action === 'player-audio' || action === 'player-subtitle'))
+          showMessage(info.languageSaved ? 'Preferência salva para esta série.' : 'Idioma não identificado. Faixa salva apenas neste arquivo.');
         if (action === 'player-delay') showMessage('Ajuste de legenda salvo.');
       } catch (error) {
         if (toggling) {
@@ -326,7 +389,8 @@
     };
     timeline.onchange = () => { scrubbing = false; run('player-seek', timeline.value); };
     settings.ontoggle = () => {
-      if (settings.open) update(info);
+      resetRecording();
+      update(info);
       if (settings.open || !dialog.classList.contains('controls-hidden')) reveal();
     };
 
@@ -407,17 +471,38 @@
       else dialog.close();
     });
     dialog.addEventListener('keydown', event => {
+      if (recording && event.key !== 'Tab') {
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.key === 'Escape') { resetRecording(); return; }
+        if (event.ctrlKey || event.altKey || event.metaKey || !/^(Space|Arrow(Left|Right|Up|Down)|Key[A-Z]|Digit[0-9])$/.test(event.code)) {
+          showMessage('Use uma letra, número, seta ou espaço.'); return;
+        }
+        const keys = {...info.keys, [recording]:event.code};
+        const other = Object.keys(info.keys).find(k => info.keys[k] === event.code);
+        if (other) keys[other] = info.keys[recording];
+        resetRecording();
+        run('player-keys',JSON.stringify(keys));
+        return;
+      }
       if (event.key === 'Enter' && event.target === canvas) {
         event.preventDefault();
         if (!event.repeat) toggleControls();
         return;
       }
       reveal();
-      if (event.target.matches('input, select, button, summary')) return;
-      if (event.code === 'Space') { event.preventDefault(); run('player-toggle'); }
-      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); seek(event.key === 'ArrowLeft' ? -10000 : 10000); }
-      if (event.key.toLowerCase() === 'f') full.click();
-      if (event.key.toLowerCase() === 'm') toggleMute();
+      if (event.target.matches('input, select') ||
+          (event.target.matches('button, summary') && (event.code === 'Space' || event.key === 'Enter' || event.key.startsWith('Arrow')))) return;
+      if (event.ctrlKey || event.altKey || event.metaKey) return;
+      const action = Object.keys(info.keys).find(k => info.keys[k] === event.code);
+      if (!action) return;
+      event.preventDefault();
+      if (event.repeat && !['back','forward'].includes(action)) return;
+      if (action === 'toggle') run('player-toggle');
+      if (action === 'back' || action === 'forward') seek(action === 'back' ? -10000 : 10000);
+      if (action === 'fullscreen') full.click();
+      if (action === 'mute') toggleMute();
+      if (action === 'intro' && !skipIntro.hidden) skipIntro.click();
     });
     document.addEventListener('fullscreenchange', fullscreenChanged);
     dialog.addEventListener('close', () => {

@@ -15,7 +15,12 @@ public partial class MainWindow
         internal readonly VlcEngine Engine = engine;
         internal readonly BrowserFrames Frames = frames;
         internal readonly CancellationTokenSource Stop = new();
-        internal bool Resumed, MarkedComplete;
+        internal bool Resumed, MarkedComplete, LanguageSaved;
+        internal readonly ImportedTitle Info = ImportedTitle.Describe(movie);
+        internal readonly string SeriesKey = SeriesCenter.Key(movie);
+        internal Dictionary<(bool Audio, int Id),string> Languages = [];
+        internal string Language(bool audio, MediaTrack track) => track.Id < 0 ? "off" :
+            SeriesLanguage.Identify(Languages.GetValueOrDefault((audio,track.Id)),track.Name);
         internal long LastContact = Environment.TickCount64;
         internal long LastSave = Environment.TickCount64;
         internal long LastPosition = -1;
@@ -77,6 +82,60 @@ public partial class MainWindow
         finally { changingPlayback = false; }
     }
 
+    private SeriesPreferences Preferences(DesktopPlayback session) =>
+        Space(library.ActiveViewer).Series.GetValueOrDefault(session.SeriesKey) ?? new();
+
+    private void SaveSeries(DesktopPlayback session, SeriesPreferences preferences)
+    {
+        if (session.SeriesKey.Length == 0) throw new InvalidDataException("Este vídeo não pertence a uma série.");
+        var space = Space(library.ActiveViewer);
+        SaveSpace(library.ActiveViewer, space with { Series = new(space.Series) { [session.SeriesKey] = preferences } });
+    }
+
+    private void SaveTrack(DesktopPlayback session, bool audio, int id)
+    {
+        var movie = session.Movie;
+        var track = session.Engine.Tracks(audio).First(t => t.Id == id);
+        if (session.SeriesKey.Length > 0 && session.Languages.Count == 0) session.Languages = session.Engine.TrackLanguages();
+        var language = session.Language(audio,track);
+        session.LanguageSaved = session.SeriesKey.Length > 0 && language.Length > 0;
+        if (session.LanguageSaved)
+        {
+            var prefs = Preferences(session);
+            SaveSeries(session, audio ? prefs with { Audio = language } : prefs with { Subtitle = language });
+        }
+        else
+        {
+            if (audio) movie.PreferredAudioTrack = id;
+            else movie.PreferredSubtitleTrack = id;
+            if (session.SeriesKey.Length > 0)
+            {
+                var prefs = Preferences(session);
+                SaveSeries(session, audio ? prefs with { Audio = "" } : prefs with { Subtitle = "" });
+            }
+            else library.Save();
+        }
+    }
+
+    private void RestoreTracks(DesktopPlayback session)
+    {
+        var engine = session.Engine;
+        var movie = session.Movie;
+        var preferences = Preferences(session);
+        if (session.SeriesKey.Length > 0) session.Languages = engine.TrackLanguages();
+        int? Match(bool audio, string language, int? fallback)
+        {
+            var tracks = engine.Tracks(audio);
+            if (language == "off") return -1;
+            if (language.Length > 0)
+                return tracks.FirstOrDefault(t => session.Language(audio,t) == language)?.Id;
+            return tracks.Any(t => t.Id == fallback) ? fallback : null;
+        }
+        if (Match(true,preferences.Audio,movie.PreferredAudioTrack) is int audio) engine.AudioTrack(audio);
+        if (File.Exists(movie.ExternalSubtitlePath)) engine.AddSubtitle(movie.ExternalSubtitlePath);
+        else if (Match(false,preferences.Subtitle,movie.PreferredSubtitleTrack) is int subtitle) engine.SubtitleTrack(subtitle);
+    }
+
     private object PlaybackInfo(DesktopPlayback session)
     {
         var engine = session.Engine;
@@ -90,6 +149,13 @@ public partial class MainWindow
         return new
         {
             session = session.Id,
+            session.LanguageSaved,
+            keys = Space(library.ActiveViewer).Keys,
+            defaultKeys = DefaultSpace.Keys,
+            series = session.SeriesKey.Length > 0,
+            seriesAudio = Preferences(session).Audio,
+            seriesSubtitle = Preferences(session).Subtitle,
+            introEnd = Preferences(session).IntroEnds?.GetValueOrDefault(session.Info.Season ?? 1) ?? 0,
             session.Movie.Title,
             state = engine.State,
             position = Math.Max(0, engine.Time),
@@ -123,9 +189,7 @@ public partial class MainWindow
             {
                 session.Resumed = true;
                 var movie = session.Movie;
-                if (File.Exists(movie.ExternalSubtitlePath)) engine.AddSubtitle(movie.ExternalSubtitlePath);
-                if (movie.PreferredAudioTrack is int audio && engine.Tracks(true).Any(track => track.Id == audio)) engine.AudioTrack(audio);
-                if (movie.PreferredSubtitleTrack is int subtitle && engine.Tracks(false).Any(track => track.Id == subtitle)) engine.SubtitleTrack(subtitle);
+                RestoreTracks(session);
                 engine.SubtitleDelay = movie.SubtitleDelayMilliseconds * 1000L;
                 if (!movie.Watched && movie.ResumeMilliseconds > 1000 && movie.ResumeMilliseconds < engine.Length)
                     engine.Time = movie.ResumeMilliseconds;
@@ -207,6 +271,25 @@ public partial class MainWindow
         switch (command.Name)
         {
             case "player-status": break;
+            case "player-keys":
+                var keys = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string,string>>(command.Address ?? "");
+                if (keys == null || !PersonalSpace.ValidKeys(keys))
+                    throw new InvalidDataException("Escolha uma tecla diferente para cada ação.");
+                SaveSpace(library.ActiveViewer,Space(library.ActiveViewer) with { Keys = keys });
+                break;
+            case "player-intro" when session.SeriesKey.Length > 0:
+                var preferences = Preferences(session);
+                var ends = new Dictionary<int,long>(preferences.IntroEnds ?? []);
+                var season = session.Info.Season ?? 1;
+                var time = engine.Time;
+                if (command.Address == "clear") ends.Remove(season);
+                else if (time >= 1000 && time < engine.Length) ends[season] = time;
+                else throw new InvalidDataException("Avance até o fim da abertura para marcar.");
+                SaveSeries(session,preferences with { IntroEnds = ends });
+                break;
+            case "player-reset-languages":
+                SaveSeries(session,Preferences(session) with { Audio = "", Subtitle = "" });
+                break;
             case "player-stop": await StopDesktopPlaybackAsync(); return null;
             case "player-set-paused" when bool.TryParse(command.Address, out var paused):
                 SetDesktopPaused(session, paused);
@@ -234,13 +317,11 @@ public partial class MainWindow
                 break;
             case "player-audio" when int.TryParse(command.Address, out var audio) && engine.Tracks(true).Any(track => track.Id == audio):
                 engine.AudioTrack(audio);
-                session.Movie.PreferredAudioTrack = audio;
-                library.Save();
+                SaveTrack(session,true,audio);
                 break;
             case "player-subtitle" when int.TryParse(command.Address, out var subtitle) && engine.Tracks(false).Any(track => track.Id == subtitle):
                 engine.SubtitleTrack(subtitle);
-                session.Movie.PreferredSubtitleTrack = subtitle;
-                library.Save();
+                SaveTrack(session,false,subtitle);
                 break;
             case "player-delay" when double.TryParse(command.Address, NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds) && seconds is >= -600 and <= 600:
                 session.Movie.SubtitleDelayMilliseconds = (int)Math.Round(seconds * 1000);

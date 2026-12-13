@@ -337,6 +337,7 @@ function openCoverMenu(event, movie, posterButton, recentDownload) {
     coverMenu.append(control);
   };
   if (movie.importedOnly) addAction('Adicionar à biblioteca', 'add', () => send('add-to-library', movie.id, posterButton));
+  addAction(movie.inWatchlist ? 'Remover de Quero assistir' : 'Quero assistir', 'list', () => toggleWatchlist(movie));
   addAction(movie.favorite ? 'Remover dos favoritos' : 'Favoritar', 'favorite', () => send('favorite', movie.id));
   addAction(movie.watched ? 'Marcar como não assistido' : 'Marcar como assistido', 'info', () => send('watched', movie.id));
   addAction('Editar detalhes e capa', 'info', () => send('details', movie.id));
@@ -731,16 +732,7 @@ function render(data) {
     visibleShelves.add(id);
   }
   $('#profile-home').hidden=true;$('#profile-home').textContent=home?'Sua sessão, '+(data.viewerName||'Principal')+'.':'';
-  if (home && data.returning?.length) {
-    showShelf('returning', 'Continue assistindo', data.returning, true);
-    const heading = shelves.get('returning').querySelector('h2');
-    const count = heading.querySelector('span') || node('span', 'library-count');
-    count.textContent = data.librarySummary?.watching ?? data.returning.length;
-    if (!count.isConnected) heading.append(count);
-  }
-  if (home && data.nextEpisodes?.length) showShelf('next-episodes','Próximo episódio',data.nextEpisodes,true);
-  if (home && data.recentDownloads?.length) showShelf('recent-downloads','Recém-baixados · prontos no PC',data.recentDownloads,true);
-  if (home && data.favorites?.length) showShelf('favorites', 'Seus favoritos', data.favorites, true);
+  if (home) renderPersonalRows(data, showShelf);
   if (state.movies.length) {
     if (state.section === 'imports') {
       const bySite = Map.groupBy(state.movies, movie => movie.site || 'Origem desconhecida');

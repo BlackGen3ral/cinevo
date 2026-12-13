@@ -213,6 +213,9 @@ public partial class MainWindow
         return new
         {
             movies = matches.Skip(offset).Take(limit).Select(m=>WebMovieFor(m,profile)).ToArray(),
+            homeRows = section == "library" && page == 1 ? Space(profile).Rows : null,
+            watchlist = section == "library" && page == 1 && viewer == null && !libraryImports && string.IsNullOrEmpty(type) && search.Length == 0
+                ? Space(profile).OrderedMovies(library.Movies).Take(16).Select(WebMovie).ToArray() : null,
             more = matches.Count > offset + limit,
             resultCount = matches.Count,
             spotlight = spotlight == null ? null : WebMovieFor(spotlight,profile),
@@ -257,6 +260,7 @@ public partial class MainWindow
         var journal = WatchJournal.Find(library,movie,profile);
         return new
         {
+            inWatchlist = Space(profile).Contains(movie),
             id, movie.Title, movie.Year, movie.Genre, resolution=SmartFilter.Quality(movie), movie.Language, movie.Collections, movie.DurationMilliseconds, resumeMilliseconds=viewing.Resume, movie.UserScore, description = movie.CustomSynopsis.Length > 0 ? movie.CustomSynopsis : movie.Description, favorite=viewing.Favorite, watched=viewing.Watched,
             hasBackdrop = movie.BackdropKey.Length > 0,
             site = movie.IsOnline ? SourceSite(movie) : "",
@@ -457,6 +461,8 @@ public partial class MainWindow
     private bool webImporting;
     private async Task<object?> DispatchWebActionAsync(WebAction command)
     {
+        if (command.Name.StartsWith("space-", StringComparison.Ordinal)) return PersonalAction(command);
+        if (command.Name.StartsWith("reconnect-", StringComparison.Ordinal)) return await ReconnectAsync(command);
         if (command.Name.StartsWith("player-", StringComparison.Ordinal))
             return await DesktopPlayerActionAsync(command);
         if (command.Name.StartsWith("cover-batch-", StringComparison.Ordinal))
