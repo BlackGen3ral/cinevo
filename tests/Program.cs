@@ -26,6 +26,7 @@ try {
  var json = System.Text.Json.JsonSerializer.Serialize(new Library { Movies = [ new Movie { Title = "Teste", Favorite = true, Watched = true, Rating = 5, Notes = "Ótimo" } ] });
  var restored = System.Text.Json.JsonSerializer.Deserialize<Library>(json)!;
  Assert(restored.Movies[0].Favorite && restored.Movies[0].Watched && restored.Movies[0].Rating == 5 && restored.Movies[0].Notes == "Ótimo", "Metadados persistem");
+ WebProfileTests.Run(root);
  await UpdateTests.Run(root);
  await CoverTests.Run(root);
  await TmdbTests.Run();

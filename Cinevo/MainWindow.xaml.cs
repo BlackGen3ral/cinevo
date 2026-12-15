@@ -39,6 +39,7 @@ public partial class MainWindow : Window
         _ = ResumeIntegratedTorrentAsync();
         StartAccountSync();
         var webStartup = OpenWebAsync();
+        _ = Task.Run(() => WebProfiles.CleanAbandoned(Library.DataDirectory));
         _ = Task.Run(() => PortalCoverCache.TrimAsync(Path.Combine(Library.DataDirectory, "covers")));
         if (Updater.IsInstalled) _ = Task.Run(Updater.CleanInstalledUpdatesAsync);
         var update = library.AutoUpdate && Updater.IsInstalled ? CheckUpdate(false) : Task.CompletedTask;

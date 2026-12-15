@@ -21,6 +21,7 @@ public partial class MainWindow
         if (closed || openingWeb) return;
         if (webShown && webWindow is { HasExited: false }) { if (IsVisible) Hide(); return; }
         openingWeb = true;
+        string? unstartedProfile = null;
         try
         {
             if (web == null)
@@ -62,8 +63,10 @@ public partial class MainWindow
 
             // Each launch owns its browser process. Sharing a profile lets Edge hand
             // the window to an existing process and exit before Cinevo can track it.
-            var sessions = Path.GetFullPath(Path.Combine(Library.DataDirectory, "web-sessions"));
+            var dataDirectory = Library.DataDirectory;
+            var sessions = WebProfiles.Sessions(dataDirectory);
             var profile = Path.Combine(sessions, Guid.NewGuid().ToString("N"));
+            unstartedProfile = profile;
             var preferences = Directory.CreateDirectory(Path.Combine(profile, "Default"));
             await File.WriteAllTextAsync(Path.Combine(preferences.FullName, "Preferences"),
                 """{"translate":{"enabled":false}}""", lifetime.Token);
@@ -78,19 +81,23 @@ public partial class MainWindow
             launch.ArgumentList.Add("--disable-background-mode");
             launch.ArgumentList.Add("--disable-extensions");
             launch.ArgumentList.Add("--disable-sync");
+            launch.ArgumentList.Add("--disable-component-update");
+            launch.ArgumentList.Add("--disk-cache-size=16777216");
+            launch.ArgumentList.Add("--media-cache-size=16777216");
+            launch.ArgumentList.Add("--disable-gpu-shader-disk-cache");
             launch.ArgumentList.Add("--disable-features=msEdgeStartupBoost,msEdgeFirstRunExperience");
             var process = Process.Start(launch) ?? throw new IOException("A janela do Cinevo não abriu.");
+            unstartedProfile = null;
             webWindow = process;
             var opened = false;
             process.Exited += (_, _) =>
             {
-                _ = RemoveWebProfileAsync(sessions, profile);
                 _ = Dispatcher.InvokeAsync(() =>
                 {
                     if (webWindow == process) webWindow = null;
                     if (opened) webShown = false;
                     process.Dispose();
-                    if (!closed && opened && !IsVisible && !waitingIntegratedTorrentShutdown && !KeepTorrentWindowClosed()) Close();
+                    _ = FinishWebSessionAsync(dataDirectory, profile, opened);
                 });
             };
             process.EnableRaisingEvents = true;
@@ -116,19 +123,18 @@ public partial class MainWindow
         {
             if (!closed) Status.Text = "Interface web indisponível. " + ex.Message;
         }
-        finally { openingWeb = false; }
+        finally
+        {
+            openingWeb = false;
+            if (unstartedProfile != null) _ = WebProfiles.RemoveClosedAsync(Library.DataDirectory, unstartedProfile);
+        }
     }
 
-    private static async Task RemoveWebProfileAsync(string parent, string path)
+    private async Task FinishWebSessionAsync(string dataDirectory, string profile, bool opened)
     {
-        if (!string.Equals(Path.GetDirectoryName(Path.GetFullPath(path)), parent, StringComparison.OrdinalIgnoreCase))
-            return;
-        for (var attempt = 0; attempt < 5; attempt++)
-        {
-            try { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); return; }
-            catch (IOException) { await Task.Delay(350).ConfigureAwait(false); }
-            catch (UnauthorizedAccessException) { await Task.Delay(350).ConfigureAwait(false); }
-        }
+        await WebProfiles.RemoveClosedAsync(dataDirectory, profile);
+        if (!closed && opened && webWindow == null && !openingWeb && !IsVisible &&
+            !waitingIntegratedTorrentShutdown && !KeepTorrentWindowClosed()) Close();
     }
 
     private sealed record ImportRow(LibrarySearch.Entry Entry, ImportedTitle Kind, string Site, object Key);

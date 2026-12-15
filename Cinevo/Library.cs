@@ -98,7 +98,8 @@ public sealed class Library
         if (!File.Exists(DataPath)) return new();
         try
         {
-            var library = JsonSerializer.Deserialize<Library>(File.ReadAllText(DataPath)) ?? throw new InvalidDataException("Biblioteca vazia.");
+            using var source = File.OpenRead(DataPath);
+            var library = JsonSerializer.Deserialize<Library>(source) ?? throw new InvalidDataException("Biblioteca vazia.");
             library.RemovedPaths = new(library.RemovedPaths, StringComparer.OrdinalIgnoreCase);
             Viewers.Capture(library,false);WatchJournal.Capture(library);
             return library;
@@ -111,7 +112,7 @@ public sealed class Library
         WatchJournal.Capture(this);
         Directory.CreateDirectory(DataDirectory);
         var temp = DataPath + ".tmp";
-        File.WriteAllText(temp, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        using (var destination = File.Create(temp)) JsonSerializer.Serialize(destination, this);
         if (File.Exists(DataPath)) File.Replace(temp, DataPath, DataPath + ".bak"); else File.Move(temp, DataPath);
     }
 }
