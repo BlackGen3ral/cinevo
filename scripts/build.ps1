@@ -1,4 +1,4 @@
-param([string]$Version = '0.1.88-beta.89', [string]$InnoCompiler = '')
+param([string]$Version = '0.1.89-beta.90', [string]$InnoCompiler = '')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 Push-Location $root
@@ -17,6 +17,7 @@ try {
  if (!$InnoCompiler) { $InnoCompiler = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "${env:ProgramFiles}\Inno Setup 7\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe", (Join-Path $root '.tools\inno\ISCC.exe')) | Where-Object { Test-Path $_ } | Select-Object -First 1 }
  if (!(Test-Path $InnoCompiler)) { throw 'Instale o Inno Setup 6 ou informe -InnoCompiler.' }
  $displayVersion = ($Version -split '-')[0]
+ & (Join-Path $PSScriptRoot 'test-app.ps1') -Executable dist\app\Cinevo.exe -Version $displayVersion
  $runtimeFiles = Get-ChildItem -LiteralPath dist\app -File -Recurse | Where-Object {
   $_.Name -notin @('Cinevo.exe','Cinevo.dll','Cinevo.deps.json','Cinevo.runtimeconfig.json','runtime-id.txt') -and
       $_.FullName -ne (Join-Path $root 'dist\app\torrent-engine\worker.py')

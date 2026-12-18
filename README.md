@@ -1,8 +1,8 @@
-# Cinevo 0.1.88 · Beta
+# Cinevo 0.1.89 · Beta
 
 **Seu cinema, em casa.** Gerenciador de filmes locais para Windows, com interface em português, instalador simples e atualizações pelo GitHub.
 
-[Baixar o instalador Beta](https://github.com/BlackGen3ral/cinevo/releases/download/v0.1.88-beta.89/Cinevo-Setup.exe) · [Portal online](https://cinevo-portal.arthurgabrielfera.workers.dev) · [Versões](https://github.com/BlackGen3ral/cinevo/releases)
+[Baixar o instalador Beta](https://github.com/BlackGen3ral/cinevo/releases/download/v0.1.89-beta.90/Cinevo-Setup.exe) · [Portal online](https://cinevo-portal.arthurgabrielfera.workers.dev) · [Versões](https://github.com/BlackGen3ral/cinevo/releases)
 
 O Cinevo está em **Beta**: esta é a versão inicial de desenvolvimento, ainda sujeita a ajustes e melhorias.
 
@@ -152,14 +152,16 @@ WPF, C# e .NET 10. Sem dependências NuGet de terceiros. O runtime .NET e as bib
 
 ```powershell
 dotnet run --project tests/Cinevo.Tests.csproj -c Release
-./scripts/build.ps1 -Version 0.1.88-beta.89
+./scripts/build.ps1 -Version 0.1.89-beta.90
 ```
 
 Pré-requisitos de compilação: .NET SDK 10 e Inno Setup 6 ou 7. Para um compilador fora do local padrão, passe `-InnoCompiler C:\caminho\ISCC.exe`. `scripts/icon.ps1` regenera o ícone ICO em seis tamanhos e a imagem PNG.
 
 Cada melhoria deve incrementar o núcleo da versão e receber uma nova tag, por exemplo `v0.1.2-beta.3`. O workflow `.github/workflows/release.yml` compila no Windows, executa testes do catálogo, capas, atualização e reprodução real de vídeo/áudio com LibVLC, e publica `Cinevo-Setup.exe`, `SHA256SUMS.txt` e o código-fonte correspondente do VLC. O app instalado recebe essa release na próxima verificação. Veja `AGENTS.md` para a autorização permanente e as regras de publicação deste projeto.
 
-Para testes de interface sem tocar no catálogo real, defina `CINEVO_TEST_DATA` com uma pasta temporária antes de executar a cópia de desenvolvimento. O processo usa um catálogo e uma instância separados. Nunca use dados pessoais em capturas ou fixtures publicadas.
+O build testa a abertura do executável com `scripts/test-app.ps1`, que remove seu perfil temporário ao terminar. Para testes visuais, use a instância isolada de `CINEVO_TEST_DATA` e descarte os arquivos gerados ao concluir. Nunca use dados pessoais em capturas ou fixtures publicadas.
+
+Confira a integridade da publicação com `./scripts/verify-release.ps1 -Tag v0.1.89-beta.90`. O comando calcula os hashes enquanto recebe os arquivos do GitHub, sem salvar instaladores extras.
 
 ## Licença
 

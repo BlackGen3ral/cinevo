@@ -12,6 +12,8 @@ O app está em Beta por pedido do proprietário. Exiba o número e a indicação
 
 O SDK local pode estar em .tools/dotnet/dotnet.exe. O compilador local Inno Setup pode estar em .tools/inno/ISCC.exe. Ambos são ignorados pelo Git.
 
+Para conferir os arquivos publicados, execute `scripts/verify-release.ps1 -Tag v0.X.Y-beta.N`. A verificação lê os arquivos em streaming. Use `scripts/test-app.ps1` para testar a abertura sem copiar a instalação. Para testes adicionais, encerre a instância e limpe os perfis temporários e as instalações de teste criados pela execução em um bloco `finally`. Mantenha em `dist` apenas os pacotes da compilação atual.
+
 O player usa LibVLC 3.0.24 via interoperabilidade nativa, sem NuGet. scripts/prepare-vlc.ps1 baixa os binários oficiais e os fontes correspondentes com hashes fixos. Preserve as licenças e publique o asset vlc-3.0.24-source.tar.xz junto ao instalador. scripts/build.ps1 inclui teste real de vídeo, áudio e legenda no LibVLC.
 
 Capas usam a API MediaWiki/Wikipédia por título e ano, com cache, fonte acessível e opção de corrigir correspondência. Não inclua capas ou vídeos nos arquivos versionados. Para QA visual, use CINEVO_TEST_DATA apontando para .tools/qa-profile; esse perfil e a instância ficam separados do catálogo instalado. Nunca sobrescreva o catálogo real para preparar demonstrações.

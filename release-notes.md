@@ -1,8 +1,4 @@
-## Melhorias
+## Testes e publicação
 
-- Limpeza automática das sessões antigas da interface e redução do cache de novas janelas.
-
-## Correções
-
-- O Cinevo conclui a limpeza da sessão ao fechar a janela e retoma a limpeza de sessões antigas na próxima abertura.
-- O catálogo ocupa menos espaço nas novas gravações e mantém a cópia de segurança.
+- Cada teste de abertura usa um perfil temporário e descarta seus arquivos ao terminar.
+- A verificação de integridade confere os arquivos da release enquanto recebe os dados. A conferência local evita cópias dos instaladores.
