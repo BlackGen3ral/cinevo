@@ -42,7 +42,13 @@
   tabs.append(watch);
   const select = button('Selecionar','secondary',beginBatch);
   select.dataset.icon='list';
-  actions.append(folder, organize, covers, customize, select);
+  // Ações ocasionais ficam só com ícone; o nome aparece na dica e para leitores de tela.
+  for (const control of [organize, covers, customize]) {
+    control.classList.add('icon-only');
+    control.title = control.textContent;
+    control.setAttribute('aria-label', control.textContent);
+  }
+  actions.append(folder, select, organize, covers, customize);
   dashboard.append(tabs, actions);
   window.updateLibraryHome = data => {
     dashboard.hidden = state.section !== 'library';
@@ -287,12 +293,11 @@ for (const control of document.querySelectorAll('.reconnect-videos')) control.on
   view.body.append(node('p','meta','Escolha a nova pasta antes de adicioná-la à biblioteca. Confira os caminhos antes de confirmar. Só aparecem arquivos com nome e tamanho iguais, sem duplicatas. Os vídeos ficam no lugar.'),search,results);
 };
 
-function colorHero(image) {
-  if (!image.isConnected || document.documentElement.dataset.light === 'true') return;
+function sampleArtColor(image) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 12;
   const context = canvas.getContext('2d');
-  if (!context) return;
+  if (!context) return null;
   context.drawImage(image,0,0,12,12);
   const pixels = context.getImageData(0,0,12,12).data;
   const color = [0,0,0];
@@ -303,7 +308,13 @@ function colorHero(image) {
     for (let c=0;c<3;c++) color[c]+=pixels[i+c]*weight;
     total+=weight;
   }
-  if (total) document.documentElement.style.setProperty('--scene','rgb('+color.map(v=>Math.round(v/total)).join(',')+')');
+  return total ? 'rgb('+color.map(v=>Math.round(v/total)).join(',')+')' : null;
+}
+
+function colorHero(image) {
+  if (!image.isConnected || document.documentElement.dataset.light === 'true') return;
+  const color = sampleArtColor(image);
+  if (color) document.documentElement.style.setProperty('--scene',color);
 }
 
 async function openFromShelf(movie,button) {

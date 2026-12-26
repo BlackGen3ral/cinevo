@@ -65,6 +65,8 @@ internal sealed class LocalWeb(Func<string, string, int, int, string?, string?, 
         MapAsset("/", "index.html", "text/html; charset=utf-8");
         MapAsset("/glass.css", "glass.css", "text/css; charset=utf-8");
         MapAsset("/lounge.css", "lounge.css", "text/css; charset=utf-8");
+        MapAsset("/stage.css", "stage.css", "text/css; charset=utf-8");
+        MapAsset("/stage.js", "stage.js", "application/javascript; charset=utf-8");
         MapAsset("/music.js", "music.js", "application/javascript; charset=utf-8");
         MapAsset("/surfaces.css", "surfaces.css", "text/css; charset=utf-8");
         MapAsset("/experience.css", "experience.css", "text/css; charset=utf-8");

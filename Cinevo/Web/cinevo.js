@@ -255,6 +255,7 @@ function renderHero(movie, home) {
   const shade = node('div', 'hero-shade');
   const content = node('div', 'hero-content');
   const footer = node('div', 'hero-footer');
+  const previousArt = window.CinevoStage?.keepArt(target, movie?.id);
   target.replaceChildren(shade, content, footer);
   if (movie) {
     if (movie.hasBackdrop) showHeroBackdrop(movie, target);
@@ -267,8 +268,9 @@ function renderHero(movie, home) {
       }, { once: true });
       loadImage(art);
     }
+    window.CinevoStage?.dissolve(target, previousArt, movie.hasBackdrop);
     content.append(node('p', 'eyebrow', movie.progress > 0 && !movie.watched ? 'Continue assistindo' : 'Em destaque'),
-      node('h1', '', movie.title));
+      node('h1', movie.title.length > 26 ? 'long' : '', movie.title));
     const duration = Math.round(movie.durationMilliseconds / 60000);
     const runtime = duration >= 60 ? Math.floor(duration / 60) + ' h ' + (duration % 60 ? duration % 60 + ' min' : '')
       : duration ? duration + ' min' : '';

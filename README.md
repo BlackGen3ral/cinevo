@@ -1,8 +1,8 @@
-# Cinevo 0.1.89 · Beta
+# Cinevo 0.1.90 · Beta
 
 **Seu cinema, em casa.** Gerenciador de filmes locais para Windows, com interface em português, instalador simples e atualizações pelo GitHub.
 
-[Baixar o instalador Beta](https://github.com/BlackGen3ral/cinevo/releases/download/v0.1.89-beta.90/Cinevo-Setup.exe) · [Portal online](https://cinevo-portal.arthurgabrielfera.workers.dev) · [Versões](https://github.com/BlackGen3ral/cinevo/releases)
+[Baixar o instalador Beta](https://github.com/BlackGen3ral/cinevo/releases/download/v0.1.90-beta.91/Cinevo-Setup.exe) · [Portal online](https://cinevo-portal.arthurgabrielfera.workers.dev) · [Versões](https://github.com/BlackGen3ral/cinevo/releases)
 
 O Cinevo está em **Beta**: esta é a versão inicial de desenvolvimento, ainda sujeita a ajustes e melhorias.
 
@@ -32,7 +32,7 @@ O modo controle mantém um destaque completo ao redor da capa e usa o direcional
 
 A tela de downloads inclui busca por título, filtros com contagem, ordenação, resumo de espaço restante e ações secundárias em **Mais ações**. As opções da origem são limitadas a destinos de download reconhecidos; recomendações e páginas de outros filmes não são listadas como arquivos.
 
-A interface usa painéis de vidro, bordas suaves e iluminação ambiente em violeta e rosa. O fundo é feito com gradientes locais e anima apenas transformações; não baixa novas imagens nem grava cache para esse efeito. O movimento pausa quando o app perde o foco, fica oculto ou mostra o player da TV. A intensidade acompanha o brilho do perfil, e a preferência do sistema por movimento reduzido desativa a animação. Navegadores sem suporte ao desfoque recebem painéis sólidos.
+A interface tem fundo preto, com a arte do filme em tela cheia no destaque e iluminação ambiente na cor da capa. O fundo é feito com gradientes locais; não baixa novas imagens nem grava cache para esse efeito. O movimento pausa quando o app perde o foco, fica oculto ou mostra o player da TV. A intensidade acompanha o brilho do perfil, e a preferência do sistema por movimento reduzido desativa a animação. Navegadores sem suporte ao desfoque recebem painéis sólidos.
 
 
 - Indexação recursiva em segundo plano, cancelável e sem duplicatas por caminho.
@@ -152,7 +152,7 @@ WPF, C# e .NET 10. Sem dependências NuGet de terceiros. O runtime .NET e as bib
 
 ```powershell
 dotnet run --project tests/Cinevo.Tests.csproj -c Release
-./scripts/build.ps1 -Version 0.1.89-beta.90
+./scripts/build.ps1 -Version 0.1.90-beta.91
 ```
 
 Pré-requisitos de compilação: .NET SDK 10 e Inno Setup 6 ou 7. Para um compilador fora do local padrão, passe `-InnoCompiler C:\caminho\ISCC.exe`. `scripts/icon.ps1` regenera o ícone ICO em seis tamanhos e a imagem PNG.
@@ -161,7 +161,7 @@ Cada melhoria deve incrementar o núcleo da versão e receber uma nova tag, por 
 
 O build testa a abertura do executável com `scripts/test-app.ps1`, que remove seu perfil temporário ao terminar. Para testes visuais, use a instância isolada de `CINEVO_TEST_DATA` e descarte os arquivos gerados ao concluir. Nunca use dados pessoais em capturas ou fixtures publicadas.
 
-Confira a integridade da publicação com `./scripts/verify-release.ps1 -Tag v0.1.89-beta.90`. O comando calcula os hashes enquanto recebe os arquivos do GitHub, sem salvar instaladores extras.
+Confira a integridade da publicação com `./scripts/verify-release.ps1 -Tag v0.1.90-beta.91`. O comando calcula os hashes enquanto recebe os arquivos do GitHub, sem salvar instaladores extras.
 
 ## Licença
 

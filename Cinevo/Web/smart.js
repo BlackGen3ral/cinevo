@@ -12,7 +12,7 @@ function smartDialog(title, icon = '') {
   }
   header.append(icon ? surfaceHeading(heading, icon) : heading, close);
   const body = node('div', 'smart-body'); const status = node('p','meta'); status.setAttribute('role','status');
-  dialog.append(header,body,status); document.body.append(dialog); dialog.addEventListener('close',()=>dialog.remove(),{once:true}); dialog.showModal();
+  dialog.append(header,body,status); document.body.append(dialog); dialog.addEventListener('close',()=>setTimeout(()=>dialog.remove(),motionAllowed()?320:0),{once:true}); dialog.showModal();
   return {dialog,body,status};
 }
 function smartField(form,label,value='',type='text') {
