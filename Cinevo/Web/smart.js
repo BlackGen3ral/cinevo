@@ -137,6 +137,6 @@ const recentLibrary = button('Adicionados recentemente', 'secondary', async () =
 recentLibrary.id = 'library-recent';
 recentLibrary.dataset.icon = 'list';
 smartTools.append(recentLibrary);
-$('#torrent-form').before(button('Fila e velocidade','secondary',openDownloadLimits));
+$('#downloads .transfer-header .actions').prepend(button('Fila e velocidade','secondary',openDownloadLimits));
 
-smartField($('#torrent-form'),'Escolher arquivos antes de baixar',null,'checkbox').id='torrent-choose-before';
+smartField($('#magnet-options'),'Escolher arquivos antes de baixar',null,'checkbox').id='torrent-choose-before';

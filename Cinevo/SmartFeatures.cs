@@ -65,7 +65,7 @@ public partial class MainWindow
                 if (!Version.TryParse(version, out var parsed) || parsed.Major < 5)
                     throw new InvalidDataException("No modo externo, a seleção antes de baixar requer qBittorrent 5 ou superior.");
             }
-            if(TorrentClient.MagnetHash(Text("url")) is {} existing && (await GetTorrentClient().TransfersAsync(token,existing)).Any()) throw new InvalidDataException("Esse torrent já está na fila. Use Organizar / episódios na transferência existente.");
+            if(TorrentClient.MagnetHash(Text("url")) is {} existing && (await GetTorrentClient().TransfersAsync(token,existing)).Any()) throw new InvalidDataException("Esse torrent já está na fila. Abra “Arquivos e agendamento” no download existente.");
             RememberTransfer(command.Id,Text("url"));
             await GetTorrentClient().AddAsync(Text("url"),token,ValidateDownloadFolder(Text("folder").Length>0?Text("folder"):library.MediaFolder.Length>0?library.MediaFolder:null),true); return null; }
         if (command.Name.StartsWith("smart-torrent-")) {

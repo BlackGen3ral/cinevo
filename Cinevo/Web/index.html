@@ -105,13 +105,14 @@
         </div>
       </div>
       <p id="torrent-connection" class="transfer-status" role="status"></p>
-      <details class="transfer-create"><summary>Adicionar download por link magnet</summary><form id="torrent-form" hidden>
-        <label for="torrent-magnet">Adicionar link magnet</label>
-        <div><input id="torrent-magnet" type="text" maxlength="4096" placeholder="magnet:?…" required><button class="button accent" type="submit" data-icon="download">Baixar</button></div>
+      <form id="torrent-form" class="magnet" novalidate hidden>
+        <label for="torrent-magnet">Adicionar por link magnet</label>
+        <div class="magnet-field"><textarea id="torrent-magnet" rows="1" maxlength="65536" spellcheck="false" autocomplete="off" placeholder="Cole um ou mais links magnet"></textarea><button id="magnet-paste" class="button secondary" type="button">Colar</button><button id="magnet-submit" class="button accent" type="submit" data-icon="download">Baixar</button></div>
+        <ul id="magnet-preview" class="magnet-preview" aria-label="Links reconhecidos" hidden></ul>
+        <div id="magnet-options" class="magnet-options"></div>
       </form>
-      </details>
       <p id="torrent-message" role="status"></p>
-      <div id="torrent-summary" class="transfer-summary" hidden></div>
+      <div id="torrent-summary" class="transfer-overview" hidden></div>
       <div class="transfer-toolbar"><label class="transfer-search">Buscar downloads<input type="search" id="transfer-search" placeholder="Nome do filme ou série"></label><label class="transfer-sort">Ordenar<select id="transfer-sort"><option value="queue">Posição na fila</option><option value="progress">Maior progresso</option><option value="speed">Maior velocidade</option><option value="name">Nome do título</option></select></label></div>
       <div id="transfer-filters" class="transfer-filters" role="group" aria-label="Filtrar downloads">
         <button type="button" data-transfer-filter="all" aria-pressed="true">Todos</button>
@@ -200,15 +201,18 @@
     </div>
     <section id="news-current" class="news-panel" role="tabpanel" aria-labelledby="news-current-tab">
       <div class="news-release">
-        <h3>Cinevo 0.1.91</h3>
+        <h3>Cinevo 0.1.92</h3>
         <span class="news-beta">Beta</span>
       </div>
       <div class="news-groups">
-        <section class="news-category" data-kind="fixed">
-          <h4>Correções</h4>
+        <section class="news-category" data-kind="added">
+          <h4>Recursos adicionados</h4>
           <ul>
-            <li>A troca de destaque não pisca mais: a arte nova só entra depois de carregada e a anterior se dissolve por cima.</li>
-            <li>Atualizações em segundo plano não repetem a animação do título em destaque.</li>
+            <li>O campo de link magnet mostra nome, tamanho e trackers antes de baixar, aceita vários links de uma vez e avisa sobre links repetidos, incompletos ou que já estão na fila.</li>
+            <li>Cole com Ctrl+V em qualquer ponto da tela Downloads ou arraste o link até ela.</li>
+            <li>Ao escolher arquivos antes de baixar, a lista abre sozinha assim que chega.</li>
+            <li>Gráfico da velocidade total e ações para pausar, retomar e limpar a fila inteira.</li>
+            <li>Cartões da fila mais compactos, com progresso, velocidade, tempo restante e pares na mesma linha.</li>
           </ul>
         </section>
       </div>
