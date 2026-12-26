@@ -125,7 +125,11 @@ body { font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif; }
   align-items: end; overflow: hidden; border: 0; border-radius: 0; background: none; box-shadow: none;
 }
 #hero.hero::after { display: none; }
-#hero.hero-empty::before { opacity: .55; mask-image: linear-gradient(#000 30%, transparent 96%); }
+#hero.hero::before {
+  content: ""; position: absolute; inset: 0; z-index: -2; background: url("/cinema.jpg") center 51% / cover no-repeat;
+  filter: none; opacity: 0; mask-image: linear-gradient(#000 30%, transparent 96%);
+}
+#hero.hero.hero-empty::before { opacity: .55; }
 #hero.hero .hero-panorama, #hero.hero[data-art=wide] .hero-art, .hero-ghost {
   position: absolute; z-index: -2; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%;
   border-radius: 0; filter: none; pointer-events: none; mask-image: linear-gradient(#000 48%, transparent 98%);
@@ -134,8 +138,7 @@ body { font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif; }
   inset: 13% 7% auto auto; width: auto; height: 70%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 14px;
   mask-image: none; filter: none; box-shadow: 0 40px 110px #000c;
 }
-.hero-ghost { transition: opacity .9s ease; }
-.hero-ghost.leaving { opacity: 0; }
+#hero .hero-text-ghost { position: absolute; margin: 0 !important; pointer-events: none; }
 [data-current-section] #hero.hero .hero-shade {
   background:
     linear-gradient(90deg, #000000e0 0%, #000000a8 28%, #00000038 58%, transparent 80%),
@@ -391,12 +394,14 @@ dialog::backdrop { background: #000000b0; backdrop-filter: blur(22px) saturate(1
   :root .button:active { transform: scale(.94); transition-duration: .08s; }
   .library-actions .button:hover, .hero .actions .button:hover { transform: none; box-shadow: none; }
   #hero .hero-content { animation: none; }
-  #hero .hero-content > * { animation: line-in .7s var(--glide) backwards; }
-  #hero .hero-content > :nth-child(2) { animation-delay: .06s; }
-  #hero .hero-content > :nth-child(3) { animation-delay: .12s; }
-  #hero .hero-content > :nth-child(n+4) { animation-delay: .18s; }
-  #hero.hero .hero-panorama, #hero.hero[data-art=wide] .hero-art { animation: art-in 1s ease-out, drift 18s ease-in-out infinite alternate; }
-  .ambient-still #hero .hero-panorama, .ambient-still #hero .hero-art { animation-play-state: running, paused; }
+  #hero.hero::before { transition: opacity .8s ease; }
+  #hero .hero-content > * { animation: line-in .7s .07s var(--glide) backwards; }
+  #hero .hero-content > :nth-child(2) { animation-delay: .12s; }
+  #hero .hero-content > :nth-child(3) { animation-delay: .17s; }
+  #hero .hero-content > :nth-child(n+4) { animation-delay: .22s; }
+  #hero.steady .hero-content > *, #hero .hero-text-ghost > * { animation: none; }
+  #hero.hero .hero-panorama, #hero.hero[data-art=wide] .hero-art { animation: drift 18s ease-in-out infinite alternate; }
+  .ambient-still #hero .hero-panorama, .ambient-still #hero .hero-art { animation-play-state: paused; }
   @supports (animation-timeline: scroll()) {
     #hero :is(.hero-content, .hero-footer) { animation: hero-leave linear both; animation-timeline: scroll(root); animation-range: 60px 78vh; }
   }

@@ -224,51 +224,63 @@ function playActions(movie) {
   return actions;
 }
 
-let backdropRequest;
-async function showHeroBackdrop(movie, target) {
-  const controller = backdropRequest = new AbortController();
-  let url;
+// A arte só entra na tela depois de decodificada. Até lá, a anterior permanece.
+let heroArtRun = 0;
+async function decodeHeroArt(source, className) {
+  const art = node('img', className);
+  art.alt = '';
+  const url = URL.createObjectURL(source);
   try {
-    const response = await request('/api/backdrop/' + movie.id, { signal: controller.signal });
-    const art = node('img', 'hero-panorama');
-    art.alt = '';
-    url = URL.createObjectURL(await response.blob());
     art.src = url;
     await art.decode();
-    if (controller.signal.aborted) return;
-    target.prepend(art);
-    target.classList.add('has-panorama');
-    colorHero(art);
-  } catch { /* The poster remains available offline. */ }
-  finally { if (url) URL.revokeObjectURL(url); }
+    return art;
+  } finally { URL.revokeObjectURL(url); }
 }
 
-function renderHero(movie, home) {
+async function prepareHeroArt(movie) {
+  if (movie.hasBackdrop) {
+    try {
+      const response = await request('/api/backdrop/' + movie.id);
+      return await decodeHeroArt(await response.blob(), 'hero-panorama');
+    } catch { /* The cover remains available offline. */ }
+  }
+  const cover = poster(movie, '')?.dataset.cover;
+  if (!cover) return null;
+  try {
+    if (!images.has(cover)) {
+      images.set(cover, request('/api/cover/' + cover).then(response => response.blob()));
+      if (images.size > 90) images.delete(images.keys().next().value);
+    }
+    return await decodeHeroArt(await images.get(cover), 'hero-art');
+  } catch {
+    images.delete(cover);
+    return null;
+  }
+}
+
+async function showHeroArt(movie, target, ready) {
+  const run = ++heroArtRun;
+  const key = movie ? [movie.id, movie.coverVersion, movie.hasBackdrop, movie.hasCover].join(':') : '';
+  if (key && target.dataset.artKey === key) return;
+  const art = ready || (movie ? await prepareHeroArt(movie) : null);
+  if (run !== heroArtRun) return;
+  target.dataset.artKey = art ? key : '';
+  window.CinevoStage.swapArt(target, art);
+  if (art) colorHero(art);
+  else document.documentElement.style.removeProperty('--scene');
+}
+
+function renderHero(movie, home, ready) {
   const target = $('#hero');
-  backdropRequest?.abort();
   target.hidden = !home;
   if (!home) return;
-  document.documentElement.style.removeProperty('--scene');
-  target.classList.remove('has-panorama');
   target.classList.toggle('hero-empty', !movie?.hasCover);
-  target.dataset.art = 'poster';
   const shade = node('div', 'hero-shade');
   const content = node('div', 'hero-content');
   const footer = node('div', 'hero-footer');
-  const previousArt = window.CinevoStage?.keepArt(target, movie?.id);
-  target.replaceChildren(shade, content, footer);
+  window.CinevoStage.swapText(target, movie?.id || '', shade, content, footer);
+  showHeroArt(movie, target, ready);
   if (movie) {
-    if (movie.hasBackdrop) showHeroBackdrop(movie, target);
-    const art = poster(movie, 'hero-art');
-    if (art) {
-      target.prepend(art);
-      art.addEventListener('load', () => {
-        if (art.isConnected && !target.classList.contains('has-panorama')) colorHero(art);
-        if (art.isConnected) target.dataset.art = art.naturalWidth > art.naturalHeight * 1.25 ? 'wide' : 'poster';
-      }, { once: true });
-      loadImage(art);
-    }
-    window.CinevoStage?.dissolve(target, previousArt, movie.hasBackdrop);
     content.append(node('p', 'eyebrow', movie.progress > 0 && !movie.watched ? 'Continue assistindo' : 'Em destaque'),
       node('h1', movie.title.length > 26 ? 'long' : '', movie.title));
     const duration = Math.round(movie.durationMilliseconds / 60000);
@@ -625,15 +637,10 @@ async function stepHero(direction) {
     if (movie && !$('#hero').hidden) {
       heroSlide = movie;
       heroIndex = index;
-      // Keep the current picture visible while loading the next one.
-      if (movie.hasCover) {
-        const cover = coverRequest(movie, movie.canFindCover);
-        if (!images.has(cover)) images.set(cover, request('/api/cover/' + cover).then(r => r.blob()));
-        await images.get(cover).catch(() => images.delete(cover));
-        if (images.size > 90) images.delete(images.keys().next().value);
-      }
+      // Troca texto e arte juntos; uma arte lenta não segura o destaque.
+      const ready = await Promise.race([prepareHeroArt(movie), new Promise(done => setTimeout(done, 1200))]);
       if (!$('#hero').hidden) {
-        renderHero(movie, true);
+        renderHero(movie, true, ready);
         heroKey = JSON.stringify([true, movie, heroTotal]);
       }
     }
@@ -702,16 +709,7 @@ function render(data) {
   const spotlight = heroSlide ? state.movies.find(movie => movie.id === heroSlide.id) || heroSlide : data.spotlight;
   const nextHero = JSON.stringify([home, spotlight, heroTotal]);
   if (nextHero !== heroKey || (home && $('#hero').hidden)) {
-    const oldImage = $('#hero .hero-art');
-    if (oldImage) imageObserver.unobserve(oldImage);
     renderHero(spotlight, home);
-    const newImage = $('#hero .hero-art');
-    if (home && oldImage?.src && oldImage.dataset.cover === newImage?.dataset.cover) {
-      imageObserver.unobserve(newImage);
-      newImage.replaceWith(oldImage);
-      if (oldImage.naturalWidth) colorHero(oldImage);
-      $('#hero').dataset.art = oldImage.naturalWidth > oldImage.naturalHeight * 1.25 ? 'wide' : 'poster';
-    }
     heroKey = nextHero;
   }
   const heading = $('#page-head');
@@ -1084,7 +1082,7 @@ function changeSection(section) {
   state.section = section;document.documentElement.dataset.currentSection=section;
   if (section !== 'library') {
     $('#hero').hidden = true;
-    backdropRequest?.abort();
+    heroArtRun++;
   }
   if($('#library-dashboard')) $('#library-dashboard').hidden=section!=='library';
   $('#current-section').textContent = sectionNames[section];

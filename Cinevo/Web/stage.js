@@ -4,35 +4,59 @@ window.CinevoStage = (() => {
   const ambient = document.querySelector('.ambient');
   const pointer = matchMedia('(hover: hover) and (pointer: fine)');
 
-  // Mantém a arte anterior na tela até a próxima carregar, e então dissolve.
-  function keepArt(hero, movieId) {
-    const same = hero.dataset.movie === (movieId || '');
-    hero.dataset.movie = movieId || '';
-    const panorama = hero.querySelector('.hero-panorama');
-    const art = panorama || (same ? null : hero.querySelector('.hero-art[src]'));
-    if (!art || !motionAllowed()) return null;
-    const poster = !panorama && hero.dataset.art === 'poster';
-    art.className = poster ? 'hero-ghost from-poster' : 'hero-ghost';
-    return art;
+  // Congela o elemento como está na tela para apagá-lo por cima do que entrou.
+  function fadeOut(element, duration) {
+    const now = getComputedStyle(element);
+    const from = now.opacity, scale = now.scale;
+    element.style.scale = scale;
+    return () => {
+      const motion = element.animate([{ opacity: from }, { opacity: 0 }], { duration, easing: 'ease-in-out', fill: 'forwards' });
+      motion.finished.then(() => element.remove(), () => element.remove());
+      return Number(from);
+    };
   }
 
-  function dissolve(hero, ghost, hasBackdrop) {
-    if (!ghost) return;
-    hero.prepend(ghost);
-    const watcher = new MutationObserver(check);
-    const limit = setTimeout(leave, 2600);
-    function check() {
-      const next = hero.querySelector(hasBackdrop ? '.hero-panorama' : '.hero-art[src]');
-      if (next || !ghost.isConnected) leave();
-    }
-    function leave() {
-      watcher.disconnect();
-      clearTimeout(limit);
-      ghost.classList.add('leaving');
-      setTimeout(() => ghost.remove(), 950);
-    }
-    watcher.observe(hero, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] });
-    check();
+  // Troca a arte de uma vez: a nova já decodificada entra por baixo e a anterior se dissolve.
+  function swapArt(hero, art) {
+    const old = hero.querySelector(':scope > :is(.hero-panorama, .hero-art)');
+    const wasPoster = hero.dataset.art !== 'wide';
+    const wide = !!art && art.naturalWidth > art.naturalHeight * 1.25;
+    const motion = motionAllowed();
+    let covered = false;
+    if (old && motion) {
+      const leave = fadeOut(old, 800);
+      old.className = wasPoster ? 'hero-ghost from-poster' : 'hero-ghost';
+      covered = leave() > .98 && !(wasPoster && wide);
+    } else old?.remove();
+    hero.dataset.art = wide ? 'wide' : 'poster';
+    hero.classList.toggle('has-panorama', wide);
+    if (!art) return;
+    art.className = wide ? 'hero-panorama' : 'hero-art';
+    hero.prepend(art);
+    if (motion && !covered) art.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 700, easing: 'ease-out' });
+  }
+
+  // O texto anterior sai rápido. Atualizar o mesmo filme não repete a entrada.
+  function swapText(hero, movieId, ...parts) {
+    const same = hero.dataset.movie === movieId;
+    hero.dataset.movie = movieId;
+    hero.classList.toggle('steady', same);
+    const active = document.activeElement;
+    const position = active?.matches(':focus-visible') ? [...hero.querySelectorAll('.hero-footer button')].indexOf(active) : -1;
+    const content = hero.querySelector(':scope > .hero-content:not(.hero-text-ghost)');
+    const box = content && { left: content.offsetLeft, top: content.offsetTop, width: content.offsetWidth };
+    for (const part of hero.querySelectorAll(':scope > :is(.hero-shade, .hero-footer, .hero-text-ghost)')) part.remove();
+    if (content && !same && motionAllowed()) {
+      const leave = fadeOut(content, 170);
+      content.classList.add('hero-text-ghost');
+      content.inert = true;
+      content.style.left = box.left + 'px';
+      content.style.top = box.top + 'px';
+      content.style.setProperty('width', box.width + 'px', 'important');
+      leave();
+    } else content?.remove();
+    hero.append(...parts);
+    if (position >= 0) queueMicrotask(() => hero.querySelectorAll('.hero-footer button')[position]?.focus({ preventScroll: true }));
   }
 
   // A sala assume a cor da capa apontada e volta à do destaque ao sair.
@@ -123,5 +147,5 @@ window.CinevoStage = (() => {
     fallback = setTimeout(reveal, 900);
   }).observe(root, { attributes: true, attributeFilter: ['data-current-section'] });
 
-  return { keepArt, dissolve };
+  return { swapArt, swapText };
 })();
